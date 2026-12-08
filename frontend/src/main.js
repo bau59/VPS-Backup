@@ -174,15 +174,75 @@ Alpine.data("app", () => ({
   async addCurrentPathToProfile() {
     const profile = this.profiles.find(item => item.id === this.selectedProfileId);
     if (!profile) return;
-    const paths = [...(profile.includePaths || [])];
-    if (!paths.includes(this.browsePath)) paths.push(this.browsePath);
+    const items = [...(profile.items || [])];
+    if (!items.some(item => item.type === "files" && item.sourcePath === this.browsePath)) {
+      items.push({
+        id: "",
+        name: this.browsePath,
+        type: "files",
+        sourcePath: this.browsePath,
+        restorePath: this.browsePath
+      });
+    }
     try {
-      await AppService.SaveProfile({ ...profile, includePaths: paths });
+      await AppService.SaveProfile({ ...profile, items });
       await this.refresh();
       this.browserOpen = false;
     } catch (error) {
       this.browserError = this.errorMessage(error);
     }
+  },
+
+  newBackupItem(type) {
+    if (type === "files") {
+      return { id: "", name: "", type: "files", sourcePath: "", restorePath: "" };
+    }
+    if (type === "database") {
+      return {
+        id: "", name: "", type: "database",
+        databaseEngine: "auto", databaseName: "", restoreDatabaseName: ""
+      };
+    }
+    return { id: "", name: "", type: "system", name: "Системный компонент", systemComponent: "system" };
+  },
+
+  addBackupItem(type) {
+    if (!Array.isArray(this.profileForm.items)) this.profileForm.items = [];
+    this.profileForm.items.push(this.newBackupItem(type));
+  },
+
+  removeBackupItem(index) {
+    this.profileForm.items.splice(index, 1);
+  },
+
+  backupItemTypeLabel(type) {
+    const labels = { files: "Файлы", database: "База данных", system: "Компонент сервера" };
+    return labels[type] || type;
+  },
+
+  systemComponentLabel(component) {
+    const labels = {
+      open_go_panel: "Open Go Panel",
+      applications: "Приложения и проекты",
+      server_files: "Файловая система сервера",
+      caddy: "Caddy",
+      nginx: "Nginx",
+      users: "Пользователи и группы",
+      system: "Системные настройки",
+      systemd: "Systemd и службы",
+      cron: "Cron",
+      docker: "Docker",
+      ssh: "SSH",
+      firewall: "Firewall"
+    };
+    return labels[component] || component;
+  },
+
+  backupItemSummary(item) {
+    if (item.type === "files") return (item.sourcePath || "Источник не задан") + " → " + (item.restorePath || "путь не задан");
+    if (item.type === "database") return (item.databaseEngine || "auto") + " / " + (item.databaseName || "БД не выбрана") + " → " + (item.restoreDatabaseName || "имя не задано");
+    if (item.type === "system") return this.systemComponentLabel(item.systemComponent);
+    return item.name || item.type;
   },
 
   openNewProfile() {
@@ -192,12 +252,12 @@ Alpine.data("app", () => ({
       name: "",
       description: preset?.description || "",
       preset: preset?.id || "custom",
-      targets: [...(preset?.targets || ["files"])],
+      targets: [...(preset?.targets || [])],
+      items: [...(preset?.items || [])].map(item => ({ ...item })),
       includePaths: [],
       excludePatterns: [],
       storagePath: ""
     };
-    this.profilePathsText = "";
     this.profileExcludesText = "";
     this.formError = "";
     this.profileFormOpen = true;
@@ -206,7 +266,8 @@ Alpine.data("app", () => ({
   applyProfilePreset() {
     const preset = this.profileOptions.presets.find(item => item.id === this.profileForm.preset);
     if (!preset) return;
-    this.profileForm.targets = [...preset.targets];
+    this.profileForm.targets = [...(preset.targets || [])];
+    this.profileForm.items = [...(preset.items || [])].map(item => ({ ...item }));
     if (!this.profileForm.name) this.profileForm.name = preset.name;
     this.profileForm.description = preset.description;
   },
@@ -219,10 +280,10 @@ Alpine.data("app", () => ({
     this.profileForm = {
       ...profile,
       preset: profile.preset || "custom",
-      targets: [...(profile.targets || ["files"])],
+      targets: [...(profile.targets || [])],
+      items: [...(profile.items || [])].map(item => ({ ...item })),
       storagePath: profile.storagePath || ""
     };
-    this.profilePathsText = (profile.includePaths || []).join("\n");
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
     this.profileFormOpen = true;
@@ -230,19 +291,24 @@ Alpine.data("app", () => ({
 
   async saveProfile() {
     this.formError = "";
-    const targets = this.profileForm.targets || [];
-    if (targets.length === 0) {
-      this.formError = "Выберите хотя бы один раздел резервирования.";
+    const items = this.profileForm.items || [];
+    if (items.length === 0) {
+      this.formError = "Добавьте хотя бы один элемент: файлы, базу данных или компонент сервера.";
       return;
     }
     if (!this.profileForm.storagePath?.trim()) {
       this.formError = "Выберите папку хранения резервных копий на этом компьютере.";
       return;
     }
-    const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
+    const includePaths = items.filter(item => item.type === "files").map(item => item.sourcePath).filter(Boolean);
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     try {
-      await AppService.SaveProfile({ ...this.profileForm, targets, includePaths, excludePatterns });
+      await AppService.SaveProfile({
+        ...this.profileForm,
+        items,
+        includePaths,
+        excludePatterns
+      });
       this.profileFormOpen = false;
       await this.refresh();
     } catch (error) {
