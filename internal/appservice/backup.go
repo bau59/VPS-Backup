@@ -120,11 +120,17 @@ func (s *AppService) InitializeProfileRepository(profileID, password string) (mo
 		return s.GetProfileRepositoryStatus(profile.ID)
 	}
 
+	previousPassword, previousPasswordErr := s.vault.Get(profile.ID, resticPasswordSecret)
+	hasPreviousPassword := previousPasswordErr == nil
 	if err := s.vault.Set(profile.ID, resticPasswordSecret, password); err != nil {
 		return model.ProfileRepositoryStatus{}, err
 	}
 	if err := client.Init(ctx); err != nil {
-		_ = s.vault.Delete(profile.ID, resticPasswordSecret)
+		if hasPreviousPassword {
+			_ = s.vault.Set(profile.ID, resticPasswordSecret, previousPassword)
+		} else {
+			_ = s.vault.Delete(profile.ID, resticPasswordSecret)
+		}
 		return model.ProfileRepositoryStatus{}, err
 	}
 	return s.GetProfileRepositoryStatus(profile.ID)
@@ -257,8 +263,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		ProfileName: profile.Name,
 		ServerID:    server.ID,
 		ServerName:  server.Name,
-		StartedAt:   result.StartedAt,
-		Items:       []model.BackupManifestItem{},
+		StartedAt:       result.StartedAt,
+		ExcludePatterns: append([]string{}, profile.ExcludePatterns...),
+		Items:           []model.BackupManifestItem{},
 	}
 	result.TotalItems = len(tasks)
 
