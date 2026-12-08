@@ -162,14 +162,23 @@ func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSn
 		if !containsTag(snapshot.Tags, profileTag) || !containsTag(snapshot.Tags, "kind:manifest") {
 			continue
 		}
+		serverName := ""
+		serverID := tagValue(snapshot.Tags, "server:")
+		for _, server := range s.store.Snapshot().Servers {
+			if server.ID == serverID {
+				serverName = server.Name
+				break
+			}
+		}
 		result = append(result, model.BackupSnapshot{
-			ID:       snapshot.ID,
-			ShortID:  snapshot.ShortID,
-			Time:     snapshot.Time,
-			Hostname: snapshot.Hostname,
-			Username: snapshot.Username,
-			Tags:     snapshot.Tags,
-			Paths:    snapshot.Paths,
+			ID:         snapshot.ID,
+			ShortID:    snapshot.ShortID,
+			Time:       snapshot.Time,
+			Hostname:   snapshot.Hostname,
+			ServerName: serverName,
+			Username:   snapshot.Username,
+			Tags:       snapshot.Tags,
+			Paths:      snapshot.Paths,
 		})
 	}
 	return result, nil
@@ -282,7 +291,8 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 			tags = append(tags, "database:"+encodedName, "engine:"+task.engine)
 		}
 
-		snapshot, err := resticClient.BackupStream(ctx, task.filename, server.Name, tags, func(destination io.Writer) error {
+		snapshotHost := server.Name + "-" + shortServerID(server.ID)
+		snapshot, err := resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
 			return remote.StreamCommand(ctx, task.command, destination)
 		})
 		if err != nil {
@@ -324,7 +334,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	manifestSnapshot, err := resticClient.BackupStream(
 		ctx,
 		"metadata/backup-manifest.json",
-		server.Name,
+		server.Name + "-" + shortServerID(server.ID),
 		[]string{
 			"profile:" + profile.ID,
 			"server:" + server.ID,
@@ -477,6 +487,23 @@ func (s *AppService) findServer(serverID string) (model.Server, error) {
 		}
 	}
 	return model.Server{}, fmt.Errorf("server %q was not found", serverID)
+}
+
+func tagValue(tags []string, prefix string) string {
+	for _, tag := range tags {
+		if strings.HasPrefix(tag, prefix) {
+			return strings.TrimPrefix(tag, prefix)
+		}
+	}
+	return ""
+}
+
+func shortServerID(id string) string {
+	id = strings.ReplaceAll(id, "-", "")
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }
 
 func containsTag(tags []string, value string) bool {
