@@ -195,15 +195,16 @@ type BackupRunResult struct {
 }
 
 type BackupManifest struct {
-	Version     int                  `json:"version"`
-	RunID       string               `json:"runId"`
-	ProfileID   string               `json:"profileId"`
-	ProfileName string               `json:"profileName"`
-	ServerID    string               `json:"serverId"`
-	ServerName  string               `json:"serverName"`
-	StartedAt   time.Time            `json:"startedAt"`
-	CompletedAt time.Time            `json:"completedAt"`
-	Items       []BackupManifestItem `json:"items"`
+	Version         int                  `json:"version"`
+	RunID           string               `json:"runId"`
+	ProfileID       string               `json:"profileId"`
+	ProfileName     string               `json:"profileName"`
+	ServerID        string               `json:"serverId"`
+	ServerName      string               `json:"serverName"`
+	StartedAt       time.Time            `json:"startedAt"`
+	CompletedAt     time.Time            `json:"completedAt"`
+	ExcludePatterns []string             `json:"excludePatterns,omitempty"`
+	Items           []BackupManifestItem `json:"items"`
 }
 
 type BackupManifestItem struct {
