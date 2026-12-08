@@ -2,6 +2,7 @@ package restic
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -73,4 +74,91 @@ func TestBackupStreamRejectsUnsafeFilenameBeforeStartingProcess(t *testing.T) {
 			t.Fatalf("BackupStream(%q) expected validation error", filename)
 		}
 	}
+}
+
+func TestResticInitAndStreamBackup(t *testing.T) {
+	client := newIntegrationClient(t)
+	if err := client.Init(context.Background()); err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+
+	snapshot, err := client.BackupStream(
+		context.Background(),
+		"items/test/payload.txt",
+		[]string{"test", "kind:file"},
+		func(destination io.Writer) error {
+			_, err := io.WriteString(destination, "streamed backup payload")
+			return err
+		},
+	)
+	if err != nil {
+		t.Fatalf("BackupStream() error = %v", err)
+	}
+	if snapshot.ID == "" {
+		t.Fatal("backup returned an empty snapshot ID")
+	}
+
+	snapshots, err := client.Snapshots(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshots() error = %v", err)
+	}
+	if len(snapshots) != 1 {
+		t.Fatalf("snapshot count = %d, want 1", len(snapshots))
+	}
+	if !containsTestTag(snapshots[0].Tags, "test") {
+		t.Fatalf("snapshot tags = %#v, want test", snapshots[0].Tags)
+	}
+}
+
+func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
+	client := newIntegrationClient(t)
+	if err := client.Init(context.Background()); err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+
+	_, err := client.BackupStream(
+		context.Background(),
+		"items/test/incomplete.tar",
+		[]string{"test", "kind:file"},
+		func(destination io.Writer) error {
+			_, writeErr := io.WriteString(destination, "partial payload")
+			if writeErr != nil {
+				return writeErr
+			}
+			return fmt.Errorf("simulated remote stream failure")
+		},
+	)
+	if err == nil || !strings.Contains(err.Error(), "simulated remote stream failure") {
+		t.Fatalf("BackupStream() error = %v, want source stream failure", err)
+	}
+
+	snapshots, err := client.Snapshots(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshots() error = %v", err)
+	}
+	if len(snapshots) != 0 {
+		t.Fatalf("snapshot count = %d, want 0 after failed source stream", len(snapshots))
+	}
+}
+
+func newIntegrationClient(t *testing.T) *Client {
+	t.Helper()
+	binary, err := BinaryPath()
+	if err != nil {
+		t.Skipf("bundled Restic is unavailable: %v", err)
+	}
+	client, err := NewWithBinary(binary, filepath.Join(t.TempDir(), "repository"), "correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+func containsTestTag(tags []string, expected string) bool {
+	for _, tag := range tags {
+		if tag == expected {
+			return true
+		}
+	}
+	return false
 }
