@@ -32,6 +32,7 @@ type backupTask struct {
 	filename            string
 	command             string
 	sourcePath          string
+	sourceIsDir         bool
 	skipped             bool
 	skipReason          string
 	databaseName        string
@@ -335,6 +336,8 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 			Kind:                task.kind,
 			SourcePath:          firstNonEmpty(task.sourcePath, task.item.SourcePath),
 			RestorePath:         task.item.RestorePath,
+			Filename:            task.filename,
+			SourceIsDir:         task.sourceIsDir,
 			SystemComponent:     task.item.SystemComponent,
 			DatabaseEngine:      task.engine,
 			DatabaseName:        task.databaseName,
@@ -389,11 +392,20 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 			if err != nil {
 				return nil, fmt.Errorf("prepare file item %q: %w", item.Name, err)
 			}
+			sourceTypeCommand, err := backup.BuildSourceTypeCommand(item.SourcePath)
+			if err != nil {
+				return nil, fmt.Errorf("inspect file item %q: %w", item.Name, err)
+			}
+			sourceType, err := remote.RunCommand(ctx, sourceTypeCommand)
+			if err != nil {
+				return nil, fmt.Errorf("inspect source path for item %q: %w", item.Name, err)
+			}
 			tasks = append(tasks, backupTask{
-				item:     item,
-				kind:     "files",
-				filename: path.Join("items", item.ID, "payload.tar"),
-				command:  command,
+				item:        item,
+				kind:        "files",
+				filename:    path.Join("items", item.ID, "payload.tar"),
+				command:     command,
+				sourceIsDir: strings.TrimSpace(sourceType) == "directory",
 			})
 
 		case model.BackupItemSystem:
