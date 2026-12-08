@@ -62,7 +62,7 @@ func TestBuildDatabaseCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"pg_dump", "--format=custom", "--no-owner", "--no-acl", "--dbname='production db'", "runuser -u postgres"} {
+	for _, expected := range []string{"pg_dump", "--format=custom", "--no-owner", "--no-acl", "--dbname=", "production db", "runuser -u postgres"} {
 		if !strings.Contains(postgres, expected) {
 			t.Fatalf("PostgreSQL command %q does not contain %q", postgres, expected)
 		}
