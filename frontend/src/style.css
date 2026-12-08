@@ -165,3 +165,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .history-item-head strong { color: #dce7f1; font-size: 11px; }
 .history-item-head code, .history-item > small { color: #8294aa; font-size: 9px; }
 .history-item .target-tags { margin-top: 2px; }
+
+
+.backup-result-skipped { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #6a5331; color: #d7b77f; font-size: 10px; }
+.backup-result-skipped strong { color: #e2c99e; font-size: 10px; }
