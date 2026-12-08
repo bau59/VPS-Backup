@@ -226,15 +226,22 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 			}
 			continue
 		}
-		if !validManifestSnapshotID(item.SnapshotID) {
-			return fmt.Errorf("manifest item %q has an invalid snapshot ID", item.Name)
+		if strings.TrimSpace(item.ItemID) == "" || !validManifestSnapshotID(item.SnapshotID) {
+			return fmt.Errorf("manifest item %q has an invalid item or snapshot ID", item.Name)
 		}
 		if !validManifestFilename(item.Filename) {
 			return fmt.Errorf("manifest item %q has an invalid Restic filename", item.Name)
 		}
+		expectedPrefix := path.Join("items", item.ItemID) + "/"
+		if !strings.HasPrefix(item.Filename, expectedPrefix) {
+			return fmt.Errorf("manifest item %q points outside its own Restic item directory", item.Name)
+		}
 
 		switch item.Type {
 		case model.BackupItemFiles:
+			if item.Kind != "files" || path.Base(item.Filename) != "payload.tar" {
+				return fmt.Errorf("manifest item %q has an invalid file stream", item.Name)
+			}
 			if _, err := validateManifestAbsolutePath(item.SourcePath); err != nil {
 				return fmt.Errorf("manifest item %q has an invalid source path: %w", item.Name, err)
 			}
@@ -247,18 +254,29 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 				item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
 				return fmt.Errorf("manifest item %q has unsupported database engine %q", item.Name, item.DatabaseEngine)
 			}
-			if item.Kind != "database-globals" && strings.TrimSpace(item.RestoreDatabaseName) == "" {
+			if item.Kind != "database" && item.Kind != "database-globals" {
+				return fmt.Errorf("manifest item %q has invalid database stream kind", item.Name)
+			}
+			if item.Kind == "database" && strings.TrimSpace(item.RestoreDatabaseName) == "" {
 				return fmt.Errorf("manifest item %q has no restore database name", item.Name)
 			}
 			if item.Kind == "database-globals" && item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
 				return fmt.Errorf("manifest item %q has invalid database globals engine", item.Name)
 			}
 		case model.BackupItemSystem:
-			if _, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil); err != nil {
+			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil)
+			if err != nil {
 				return fmt.Errorf("manifest item %q has unsupported system component: %w", item.Name, err)
 			}
-			if !strings.HasPrefix(item.Kind, "system-") {
-				return fmt.Errorf("manifest item %q has invalid system stream kind", item.Name)
+			matchedStream := false
+			for _, stream := range streams {
+				if stream.Kind == item.Kind && strings.HasSuffix(item.Filename, "/"+stream.Filename) {
+					matchedStream = true
+					break
+				}
+			}
+			if !matchedStream {
+				return fmt.Errorf("manifest item %q has an invalid system stream kind or filename", item.Name)
 			}
 		default:
 			return fmt.Errorf("manifest item %q has unsupported type %q", item.Name, item.Type)
@@ -272,7 +290,7 @@ func validManifestSnapshotID(value string) bool {
 		return false
 	}
 	_, err := hex.DecodeString(value)
-	return err == nil
+	return err == nil && strings.ToLower(value) == value
 }
 
 func validManifestFilename(value string) bool {
