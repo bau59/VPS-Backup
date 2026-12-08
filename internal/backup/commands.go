@@ -134,7 +134,7 @@ func BuildMySQLGlobalsCommand() string {
 		"[ -n \\\"$user\\\" ] || continue; " +
 		"printf 'DROP USER IF EXISTS %s@%s;\\\\n' \\\"$user\\\" \\\"$host\\\"; " +
 		"create=$(\\\"$client\\\" --batch --skip-column-names -e \\\"SHOW CREATE USER $user@$host\\\") || exit 1; " +
-		"printf '%s\\\\n' \\\"$create\\\" | cut -f2-; " +
+		"printf '%s\\\\n' \\\"$create\\\" | cut -f2- | sed 's/;*$/;/'; " +
 		"grants=$(\\\"$client\\\" --batch --skip-column-names -e \\\"SHOW GRANTS FOR $user@$host\\\") || exit 1; " +
 		"printf '%s\\\\n' \\\"$grants\\\" | sed 's/;*$/;/'; done"
 }
