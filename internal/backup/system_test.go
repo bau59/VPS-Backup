@@ -35,7 +35,7 @@ func TestBuildSystemComponentStreams(t *testing.T) {
 				if stream.Name == "" || stream.Filename == "" || stream.Kind == "" || stream.Command == "" {
 					t.Fatalf("incomplete system stream: %#v", stream)
 				}
-				if !strings.Contains(stream.Command, "system component backup requires root SSH access") {
+				if !strings.Contains(stream.Command, "system component operation requires root SSH access") {
 					t.Fatalf("system stream has no root guard: %s", stream.Command)
 				}
 			}
