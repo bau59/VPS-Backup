@@ -210,8 +210,21 @@ func TestSaveProfilesCannotShareStorageDirectory(t *testing.T) {
 		StoragePath: storageDir,
 		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/second"}},
 	})
-	if err == nil || !strings.Contains(err.Error(), "already assigned") {
+	if err == nil || !strings.Contains(err.Error(), "overlaps") {
 		t.Fatalf("SaveProfile() error = %v, want shared storage directory error", err)
+	}
+
+	nestedPath := filepath.Join(storageDir, "nested")
+	if err := os.Mkdir(nestedPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.SaveProfile(model.Profile{
+		Name:        "nested",
+		StoragePath: nestedPath,
+		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/nested"}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "overlaps") {
+		t.Fatalf("SaveProfile() error = %v, want nested storage directory error", err)
 	}
 }
 
