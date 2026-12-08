@@ -122,6 +122,9 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Include third-party notices
+        run: cp THIRD_PARTY_NOTICES.md dist/
+
       - name: Generate checksums
         run: |
           cd dist
