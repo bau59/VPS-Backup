@@ -27,6 +27,34 @@ const (
 	ProfilePresetFiles       = "files_only"
 )
 
+const (
+	BackupItemFiles    = "files"
+	BackupItemDatabase = "database"
+	BackupItemSystem   = "system"
+)
+
+const (
+	DatabaseEngineAuto       = "auto"
+	DatabaseEngineMySQL      = "mysql"
+	DatabaseEngineMariaDB    = "mariadb"
+	DatabaseEnginePostgreSQL = "postgresql"
+)
+
+const (
+	SystemComponentOpenGoPanel = "open_go_panel"
+	SystemComponentApplications = "applications"
+	SystemComponentServerFiles  = "server_files"
+	SystemComponentCaddy        = "caddy"
+	SystemComponentNginx        = "nginx"
+	SystemComponentUsers        = "users"
+	SystemComponentSystem       = "system"
+	SystemComponentSystemd      = "systemd"
+	SystemComponentCron         = "cron"
+	SystemComponentDocker       = "docker"
+	SystemComponentSSH          = "ssh"
+	SystemComponentFirewall     = "firewall"
+)
+
 type Server struct {
 	ID                 string    `json:"id"`
 	Name               string    `json:"name"`
@@ -78,16 +106,30 @@ type RemoteEntry struct {
 }
 
 type Profile struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Preset          string    `json:"preset"`
-	Targets         []string  `json:"targets"`
-	IncludePaths    []string  `json:"includePaths"`
-	ExcludePatterns []string  `json:"excludePatterns"`
-	StoragePath     string    `json:"storagePath"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ID              string       `json:"id"`
+	Name            string       `json:"name"`
+	Description     string       `json:"description,omitempty"`
+	Preset          string       `json:"preset"`
+	Targets         []string     `json:"targets"`
+	Items           []BackupItem `json:"items"`
+	IncludePaths    []string     `json:"includePaths,omitempty"`
+	ExcludePatterns []string     `json:"excludePatterns"`
+	StoragePath     string       `json:"storagePath"`
+	CreatedAt       time.Time    `json:"createdAt"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
+}
+
+// BackupItem describes one independently restorable source in a profile.
+type BackupItem struct {
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Type                 string `json:"type"`
+	SourcePath           string `json:"sourcePath,omitempty"`
+	RestorePath          string `json:"restorePath,omitempty"`
+	DatabaseEngine       string `json:"databaseEngine,omitempty"`
+	DatabaseName         string `json:"databaseName,omitempty"`
+	RestoreDatabaseName  string `json:"restoreDatabaseName,omitempty"`
+	SystemComponent      string `json:"systemComponent,omitempty"`
 }
 
 type BackupTarget struct {
@@ -97,10 +139,11 @@ type BackupTarget struct {
 }
 
 type ProfilePreset struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Targets     []string `json:"targets"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Targets     []string     `json:"targets"`
+	Items       []BackupItem `json:"items"`
 }
 
 type ProfileOptions struct {
@@ -108,6 +151,103 @@ type ProfileOptions struct {
 	Presets []ProfilePreset `json:"presets"`
 }
 
+type ProfileRepositoryStatus struct {
+	ProfileID      string `json:"profileId"`
+	RepositoryPath string `json:"repositoryPath"`
+	ResticVersion  string `json:"resticVersion"`
+	Initialized    bool   `json:"initialized"`
+	PasswordStored bool   `json:"passwordStored"`
+	Unlocked       bool   `json:"unlocked"`
+	SnapshotCount  int    `json:"snapshotCount"`
+}
+
+type BackupSnapshot struct {
+	ID         string    `json:"id"`
+	ShortID    string    `json:"shortId"`
+	Time       time.Time `json:"time"`
+	Hostname   string    `json:"hostname"`
+	ServerName string    `json:"serverName"`
+	Username   string    `json:"username"`
+	Tags       []string  `json:"tags"`
+	Paths      []string  `json:"paths"`
+}
+
+type BackupItemResult struct {
+	ItemID          string `json:"itemId"`
+	Name            string `json:"name"`
+	Type            string `json:"type"`
+	SystemComponent string `json:"systemComponent,omitempty"`
+	DatabaseName    string `json:"databaseName,omitempty"`
+	Engine          string `json:"engine,omitempty"`
+	SnapshotID      string `json:"snapshotId"`
+}
+
+type BackupRunResult struct {
+	RunID              string             `json:"runId"`
+	ProfileID          string             `json:"profileId"`
+	ProfileName        string             `json:"profileName"`
+	ServerID           string             `json:"serverId"`
+	ServerName         string             `json:"serverName"`
+	StartedAt          time.Time          `json:"startedAt"`
+	CompletedAt        time.Time          `json:"completedAt"`
+	CompletedItems     int                `json:"completedItems"`
+	TotalItems         int                `json:"totalItems"`
+	ManifestSnapshotID string             `json:"manifestSnapshotId"`
+	SkippedItems       []string           `json:"skippedItems,omitempty"`
+	Items              []BackupItemResult `json:"items"`
+}
+
+type RestoreItemResult struct {
+	ItemID     string `json:"itemId"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	SnapshotID string `json:"snapshotId"`
+}
+
+type RestoreRunResult struct {
+	ManifestSnapshotID string              `json:"manifestSnapshotId"`
+	ProfileID          string              `json:"profileId"`
+	ProfileName        string              `json:"profileName"`
+	ServerID           string              `json:"serverId"`
+	ServerName         string              `json:"serverName"`
+	StartedAt          time.Time           `json:"startedAt"`
+	CompletedAt        time.Time           `json:"completedAt"`
+	CompletedItems     int                 `json:"completedItems"`
+	TotalItems         int                 `json:"totalItems"`
+	SkippedItems       []string            `json:"skippedItems,omitempty"`
+	Items              []RestoreItemResult `json:"items"`
+}
+
+type BackupManifest struct {
+	Version         int                  `json:"version"`
+	RunID           string               `json:"runId"`
+	ProfileID       string               `json:"profileId"`
+	ProfileName     string               `json:"profileName"`
+	ServerID        string               `json:"serverId"`
+	ServerName      string               `json:"serverName"`
+	StartedAt       time.Time            `json:"startedAt"`
+	CompletedAt     time.Time            `json:"completedAt"`
+	ExcludePatterns []string             `json:"excludePatterns,omitempty"`
+	Items           []BackupManifestItem `json:"items"`
+}
+
+type BackupManifestItem struct {
+	ItemID              string `json:"itemId"`
+	Name                string `json:"name"`
+	Type                string `json:"type"`
+	Kind                string `json:"kind"`
+	SourcePath          string `json:"sourcePath,omitempty"`
+	RestorePath         string `json:"restorePath,omitempty"`
+	Filename            string `json:"filename,omitempty"`
+	SourceIsDir         bool   `json:"sourceIsDir,omitempty"`
+	SystemComponent     string `json:"systemComponent,omitempty"`
+	DatabaseEngine      string `json:"databaseEngine,omitempty"`
+	DatabaseName        string `json:"databaseName,omitempty"`
+	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
+	Skipped             bool   `json:"skipped,omitempty"`
+	SkipReason          string `json:"skipReason,omitempty"`
+	SnapshotID          string `json:"snapshotId,omitempty"`
+}
 type AppInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`

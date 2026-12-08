@@ -18,7 +18,7 @@ Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 - Tailwind CSS 4
 - Vite
 - SSH / SFTP
-- Restic is planned as the backup engine
+- Restic 0.20.0 is bundled into each platform build and checksum-verified during CI
 
 ## Current scope
 
@@ -30,13 +30,26 @@ The initial scaffold includes:
 - Local server and backup-profile configuration.
 - SFTP directory browser for selecting remote paths.
 - Reusable, server-independent backup profiles with presets for full VPS, Open Go Panel, web projects, databases and custom files.
-- A separate local backup destination directory selected on the user's computer for each profile.
-- Backup target selection for applications, databases, users, system configuration, Docker, Caddy/Nginx, Open Go Panel and arbitrary paths.
-- Include paths and exclude patterns in reusable backup profiles.
+- A separate local Restic repository directory selected on the user's computer for each profile.
+- Typed profile items for remote files/directories, individual databases and server components, each with an explicit restore destination where applicable.
+- Presets for full VPS recovery and Open Go Panel migration, including database discovery, Caddy/Nginx, users, system configuration, systemd, cron, Docker, SSH and firewall components.
+- Legacy profile paths and target categories are converted to typed items when loaded.
+- Stream remote file archives and MySQL/MariaDB/PostgreSQL exports over the existing pinned SSH connection directly into Restic stdin; failed remote commands abort the Restic stream.
+- One Restic snapshot per backup item, grouped by profile/server/run tags, plus a completion manifest snapshot containing original sources, restore destinations and item snapshot IDs.
+- Local Restic repository initialization, password storage in the OS keyring, backup history and backup cancellation.
+- Exclude patterns for streamed file items.
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
-Profiles currently store a backup plan only. The Restic backup and restore workflows are not implemented yet.
+The first execution stage supports remote file items and MySQL/MariaDB/PostgreSQL database items. Remote exports are streamed directly into the local Restic process; no SQL dump files are written to the VPS. Each successful run ends with a manifest snapshot so incomplete runs are not presented as complete. MySQL/MariaDB exports use single-transaction mode and therefore provide a consistent point-in-time dump for InnoDB tables; non-transactional tables do not receive that guarantee.
+
+Database discovery and export use the database client access available to the SSH account (for example, MySQL socket authentication or its local client option file; PostgreSQL peer access as the postgres OS account when SSH is root). Separate database credentials are not configured in the app yet.
+
+System-component collectors now stream allowlisted server paths for Open Go Panel, applications, Caddy/Nginx, users and groups, OS configuration, systemd, cron, Docker, SSH, firewall and the server filesystem. These collectors require a root SSH account. The Full VPS preset includes Open Go Panel state when the panel is installed and records it as skipped when it is absent. Its SQLite state is exported as a logical SQL stream under a read transaction; the dump deliberately omits the `mcp_connections` rows so restoring a server does not resurrect revoked ChatGPT authorization. Docker configuration, container metadata and volume contents are included, but live volume files are not guaranteed to be application-consistent; use database items for MySQL/MariaDB/PostgreSQL.
+
+Restore from a completed manifest is implemented for file items, MySQL/MariaDB/PostgreSQL databases, and the supported system components. A restore targets an explicitly selected root SSH server and requires an in-app confirmation. Database targets are dropped and recreated before import. File and directory targets are replaced with a timestamped pre-restore copy; Open Go Panel SQLite restore also keeps the previous database and WAL/SHM files and rolls back if the service fails to start. Docker is stopped during volume extraction and started afterwards; systemd units are reloaded. SSH, firewall, Caddy and Nginx are not restarted automatically.
+
+A restore applies the entire backup run, not individual selected items. System filesystem archives overwrite files on the target and do not create a full target-side rollback; back up the target server before restoring. MySQL system schema is excluded from automatic discovery because restoring it across server versions is unsafe; non-system MySQL/MariaDB accounts and grants are captured separately, while root and OS-managed accounts are left intact. PostgreSQL global roles are captured and restored. Retention/prune policies are not implemented yet.
 
 ## Development prerequisites
 

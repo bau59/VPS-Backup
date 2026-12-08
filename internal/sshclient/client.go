@@ -1,8 +1,11 @@
 package sshclient
 
 import (
+	"bytes"
+	"context"
 	"crypto/subtle"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path"
@@ -214,6 +217,171 @@ func (c *Client) ListDir(remotePath string) ([]Entry, error) {
 		return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
 	})
 	return result, nil
+}
+
+func (c *Client) RunCommand(ctx context.Context, command string) (string, error) {
+	if strings.TrimSpace(command) == "" {
+		return "", fmt.Errorf("remote command is required")
+	}
+	session, err := c.client.NewSession()
+	if err != nil {
+		return "", fmt.Errorf("open SSH command session: %w", err)
+	}
+	defer session.Close()
+
+	var stdout, stderr limitedBuffer
+	session.Stdout = &stdout
+	session.Stderr = &stderr
+
+	if err := session.Start(command); err != nil {
+		return "", fmt.Errorf("start remote command: %w", err)
+	}
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = session.Close()
+	})
+	waitErr := session.Wait()
+	stopCancel()
+
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if waitErr != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			return "", fmt.Errorf("remote command failed: %w", waitErr)
+		}
+		return "", fmt.Errorf("remote command failed: %w: %s", waitErr, message)
+	}
+	return stdout.String(), nil
+}
+
+func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream func(io.Writer) error) error {
+	if strings.TrimSpace(command) == "" {
+		return fmt.Errorf("remote command is required")
+	}
+	if stream == nil {
+		return fmt.Errorf("remote command input stream is required")
+	}
+
+	session, err := c.client.NewSession()
+	if err != nil {
+		return fmt.Errorf("open SSH restore session: %w", err)
+	}
+	defer session.Close()
+
+	stdin, err := session.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("open remote command stdin: %w", err)
+	}
+	var stdout, stderr limitedBuffer
+	session.Stdout = &stdout
+	session.Stderr = &stderr
+
+	if err := session.Start(command); err != nil {
+		_ = stdin.Close()
+		return fmt.Errorf("start remote restore command: %w", err)
+	}
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = session.Close()
+	})
+
+	streamErr := stream(stdin)
+	if streamErr != nil {
+		_ = session.Close()
+	}
+	closeErr := stdin.Close()
+	waitErr := session.Wait()
+	stopCancel()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if streamErr != nil {
+		return fmt.Errorf("stream restore data to remote command: %w", streamErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close remote restore input: %w", closeErr)
+	}
+	if waitErr != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			return fmt.Errorf("remote restore command failed: %w", waitErr)
+		}
+		return fmt.Errorf("remote restore command failed: %w: %s", waitErr, message)
+	}
+	return nil
+}
+
+func (c *Client) StreamCommand(ctx context.Context, command string, destination io.Writer) error {
+	if strings.TrimSpace(command) == "" {
+		return fmt.Errorf("remote command is required")
+	}
+	if destination == nil {
+		return fmt.Errorf("remote command destination is required")
+	}
+
+	session, err := c.client.NewSession()
+	if err != nil {
+		return fmt.Errorf("open SSH stream session: %w", err)
+	}
+	defer session.Close()
+
+	stdout, err := session.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("open remote command stdout: %w", err)
+	}
+	var stderr limitedBuffer
+	session.Stderr = &stderr
+
+	if err := session.Start(command); err != nil {
+		return fmt.Errorf("start remote stream command: %w", err)
+	}
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = session.Close()
+	})
+
+	_, copyErr := io.Copy(destination, stdout)
+	if copyErr != nil {
+		_ = session.Close()
+	}
+	waitErr := session.Wait()
+	stopCancel()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if copyErr != nil {
+		return fmt.Errorf("copy remote command stream: %w", copyErr)
+	}
+	if waitErr != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			return fmt.Errorf("remote stream command failed: %w", waitErr)
+		}
+		return fmt.Errorf("remote stream command failed: %w: %s", waitErr, message)
+	}
+	return nil
+}
+
+type limitedBuffer struct {
+	buffer bytes.Buffer
+}
+
+func (b *limitedBuffer) Write(value []byte) (int, error) {
+	originalLength := len(value)
+	const maxOutput = 1 << 20
+	remaining := maxOutput - b.buffer.Len()
+	if remaining > 0 {
+		if len(value) > remaining {
+			value = value[:remaining]
+		}
+		_, _ = b.buffer.Write(value)
+	}
+	return originalLength, nil
+}
+
+func (b *limitedBuffer) String() string {
+	return b.buffer.String()
 }
 
 func (c *Client) Close() error {

@@ -90,23 +90,25 @@
                 <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
               </div>
               <div class="profile-targets">
-                <strong>Состав резервирования</strong>
+                <strong>Элементы резервирования</strong>
                 <div class="target-tags">
-                  <template x-for="targetID in (profile.targets || ['files'])" :key="targetID"><span class="tag" x-text="profileTargetLabel(targetID)"></span></template>
+                  <template x-for="(item, index) in (profile.items || [])" :key="item.id || index">
+                    <span class="tag" x-text="backupItemTypeLabel(item.type) + ': ' + backupItemSummary(item)"></span>
+                  </template>
+                  <span class="muted" x-show="!profile.items || profile.items.length===0">Элементы не настроены</span>
                 </div>
               </div>
               <div class="profile-paths">
                 <strong>Папка хранения на этом компьютере</strong>
                 <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
               </div>
-              <div class="profile-paths">
-                <strong>Включённые каталоги</strong>
-                <template x-for="folder in profile.includePaths" :key="folder"><code x-text="folder"></code></template>
-                <span class="muted" x-show="!profile.includePaths || profile.includePaths.length===0">Каталоги не выбраны</span>
-              </div>
-              <div class="card-actions">
+              <div class="card-actions profile-card-actions">
                 <span class="muted" x-text="(profile.excludePatterns || []).length + ' исключений'"></span>
-                <button class="button button-muted" @click="editProfile(profile)">Редактировать</button>
+                <div>
+                  <button class="button button-primary" @click="openBackup(profile)">Резервировать</button>
+                  <button class="button button-secondary" @click="openBackupHistory(profile)">История</button>
+                  <button class="button button-muted" @click="editProfile(profile)">Изменить</button>
+                </div>
               </div>
             </article>
           </template>
@@ -189,20 +191,68 @@
         </label>
 
         <div class="field field-full">
-          <span>Что резервировать</span>
-          <div class="target-grid">
-            <template x-for="target in profileOptions.targets" :key="target.id">
-              <label class="target-option" :class="{selected: (profileForm.targets || []).includes(target.id)}">
-                <input type="checkbox" :value="target.id" x-model="profileForm.targets">
-                <span class="target-copy"><strong x-text="target.name"></strong><small x-text="target.description"></small></span>
-              </label>
+          <span>Элементы резервирования и назначения восстановления</span>
+          <div class="backup-item-actions">
+            <button type="button" class="button button-secondary" @click="addBackupItem('files')">+ Файлы</button>
+            <button type="button" class="button button-secondary" @click="addBackupItem('database')">+ База данных</button>
+            <button type="button" class="button button-secondary" @click="addBackupItem('system')">+ Компонент сервера</button>
+          </div>
+          <div class="backup-items">
+            <template x-for="(item, index) in (profileForm.items || [])" :key="item.id || index">
+              <article class="backup-item">
+                <div class="backup-item-head">
+                  <div><strong x-text="backupItemTypeLabel(item.type)"></strong><small x-text="item.name || 'Новый элемент'"></small></div>
+                  <button type="button" class="icon-button" title="Удалить элемент" @click="removeBackupItem(index)">×</button>
+                </div>
+                <label class="field"><span>Название элемента</span><input x-model.trim="item.name" placeholder="Например, сайт или production"></label>
+                <template x-if="item.type === 'files'">
+                  <div class="form-grid">
+                    <label class="field"><span>Исходная папка на сервере</span><input x-model.trim="item.sourcePath" placeholder="/home/site/apps/site" required></label>
+                    <label class="field"><span>Папка при восстановлении</span><input x-model.trim="item.restorePath" placeholder="/home/site/apps/site" required></label>
+                  </div>
+                </template>
+                <template x-if="item.type === 'database'">
+                  <div class="form-grid">
+                    <label class="field"><span>СУБД</span>
+                      <select x-model="item.databaseEngine">
+                        <option value="auto">Определить автоматически</option>
+                        <option value="mysql">MySQL</option>
+                        <option value="mariadb">MariaDB</option>
+                        <option value="postgresql">PostgreSQL</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>База на сервере</span><input x-model.trim="item.databaseName" placeholder="site_db или * для всех" required></label>
+                    <label class="field field-full"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" placeholder="Оставьте исходное имя или укажите новое" required></label>
+                  </div>
+                </template>
+                <template x-if="item.type === 'system'">
+                  <label class="field"><span>Компонент</span>
+                    <select x-model="item.systemComponent">
+                      <option value="open_go_panel">Open Go Panel и его состояние</option>
+                      <option value="applications">Приложения и проекты</option>
+                      <option value="server_files">Файловая система сервера</option>
+                      <option value="caddy">Caddy и сертификаты</option>
+                      <option value="nginx">Nginx</option>
+                      <option value="users">Пользователи и группы</option>
+                      <option value="system">Системные настройки</option>
+                      <option value="systemd">Systemd и службы</option>
+                      <option value="cron">Cron</option>
+                      <option value="docker">Docker и volumes</option>
+                      <option value="ssh">SSH</option>
+                      <option value="firewall">Firewall</option>
+                    </select>
+                  </label>
+                </template>
+              </article>
             </template>
+            <div class="backup-items-empty" x-show="!profileForm.items || profileForm.items.length===0">
+              Добавьте хотя бы один источник. Для файлов укажите исходную и целевую папки, для БД — исходное и целевое имя.
+            </div>
           </div>
         </div>
 
-        <label class="field"><span>Дополнительные каталоги, по одному на строку</span><textarea rows="4" x-model="profilePathsText" placeholder="/etc/my-app&#10;/home/deploy/apps&#10;/srv/data"></textarea></label>
-        <label class="field"><span>Исключения, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
-        <p class="form-hint">Папка хранения выбирается на этом компьютере отдельно для каждого профиля. В неё будет записываться локальный репозиторий резервных копий. Пути в списке каталогов относятся к удалённому Linux-серверу.</p>
+        <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
+        <p class="form-hint">Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
       </form>
@@ -233,6 +283,191 @@
     </section>
   </div>
 
+  <!-- Run backup -->
+  <div class="overlay" x-show="backupModalOpen" x-transition.opacity @keydown.escape.window="if (!backupBusy) backupModalOpen=false">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
+      <div class="modal-head">
+        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Резервирование: ' + (backupForm.profileName || '')"></h2></div>
+        <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy">×</button>
+      </div>
+
+      <div class="form-grid">
+        <label class="field field-full"><span>Сервер для выполнения плана</span>
+          <select x-model="backupForm.serverId" :disabled="backupBusy">
+            <option value="">Выберите сервер</option>
+            <template x-for="server in servers" :key="server.id">
+              <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
+            </template>
+          </select>
+        </label>
+      </div>
+
+      <div class="repository-status" x-show="backupRepositoryStatus">
+        <div class="repository-status-head">
+          <strong>Локальное хранилище Restic</strong>
+          <span class="tag" x-text="backupRepositoryStatus?.unlocked ? 'Разблокировано' : backupRepositoryStatus?.initialized ? 'Требуется пароль' : 'Не создано'"></span>
+        </div>
+        <code x-text="backupRepositoryStatus?.repositoryPath"></code>
+        <p x-show="backupRepositoryStatus?.resticVersion" x-text="'Restic: ' + backupRepositoryStatus?.resticVersion"></p>
+        <p x-show="backupRepositoryStatus?.unlocked" x-text="'Снимков в репозитории: ' + backupRepositoryStatus?.snapshotCount"></p>
+        <p x-show="!backupRepositoryStatus?.initialized">При первом запуске здесь будет создан зашифрованный Restic-репозиторий. Папка должна быть пустой. Выберите пароль и сохраните его в менеджере паролей.</p>
+        <p x-show="backupRepositoryStatus?.initialized && !backupRepositoryStatus?.unlocked">Репозиторий уже существует. Введите его пароль для разблокировки.</p>
+      </div>
+
+      <label class="field field-full" x-show="!backupRepositoryStatus?.unlocked">
+        <span>Пароль Restic <small>не менее 12 символов; сохраняется в системном хранилище паролей</small></span>
+        <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
+      </label>
+
+      <div class="backup-capability-note">
+        <strong>Доступно сейчас</strong>
+        <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
+        <span>Для системных компонентов требуется SSH-подключение от root. SQLite Open Go Panel передаётся SQL-потоком в рамках read-транзакции; данные авторизаций MCP в дамп не включаются. Docker volumes копируются как файлы без гарантии согласованности работающего приложения.</span>
+        <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
+        <span x-show="(profiles.find(item => item.id === backupForm.profileId)?.items || []).some(item => item.type === 'system')">Системные компоненты этого профиля пока не подключены к сборщику. Такой профиль пока не запустится целиком.</span>
+      </div>
+
+      <div class="backup-result" x-show="backupResult">
+        <strong>Резервирование завершено</strong>
+        <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
+        <span class="muted" x-text="'Манифест завершённого запуска: ' + (backupResult?.manifestSnapshotId || 'не создан')"></span>
+        <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
+          <div class="backup-result-item">
+            <span x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></span>
+            <code x-text="item.snapshotId.slice(0, 12)"></code>
+          </div>
+        </template>
+        <div class="backup-result-skipped" x-show="(backupResult?.skippedItems || []).length">
+          <strong>Пропущено</strong>
+          <template x-for="item in (backupResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
+        </div>
+      </div>
+
+      <p class="form-error" x-show="backupError" x-text="backupError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="backupModalOpen=false" :disabled="backupBusy">Закрыть</button>
+        <button type="button" class="button button-warning" @click="cancelBackup()" x-show="backupBusy">Остановить</button>
+        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && !backupPassword)" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Backup history -->
+  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="historyModalOpen=false">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
+      <div class="modal-head">
+        <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
+        <button class="icon-button" title="Закрыть" @click="historyModalOpen=false">×</button>
+      </div>
+      <div class="history-list">
+        <div class="browser-state" x-show="historyBusy">Загрузка снимков…</div>
+        <div class="browser-state" x-show="!historyBusy && !historyError && historySnapshots.length===0">Снимков пока нет.</div>
+        <template x-for="snapshot in historySnapshots" :key="snapshot.id">
+          <article class="history-item">
+            <div class="history-item-head">
+              <strong x-text="formatDateTime(snapshot.time)"></strong>
+              <code x-text="snapshot.shortId"></code>
+            </div>
+            <small x-text="(snapshot.serverName || snapshot.hostname) + (snapshot.username ? ' · ' + snapshot.username : '')"></small>
+            <div class="target-tags">
+              <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
+            </div>
+            <div class="history-actions">
+              <button type="button" class="button button-secondary" @click="openRestore(snapshot)">Восстановить</button>
+            </div>
+          </article>
+        </template>
+      </div>
+      <p class="form-error" x-show="historyError" x-text="historyError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="historyModalOpen=false">Закрыть</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Restore backup run -->
+  <div class="overlay" x-show="restoreModalOpen" x-transition.opacity @keydown.escape.window="closeRestore()">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">RESTORE FROM RESTIC</div>
+          <h2 id="restore-dialog-title">Восстановление резервной копии</h2>
+          <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
+        </div>
+        <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy">×</button>
+      </div>
+
+      <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение манифеста резервной копии…</div>
+      <div class="restore-source" x-show="restoreManifest">
+        <span>Источник</span>
+        <strong x-text="restoreManifest?.serverName || 'Сервер из манифеста'"></strong>
+      </div>
+      <div class="form-grid" x-show="restoreManifest">
+        <label class="field field-full">
+          <span>Целевой сервер</span>
+          <select x-model="restoreServerId" :disabled="restoreBusy || restoreResult">
+            <option value="">Выберите сервер</option>
+            <template x-for="server in servers" :key="server.id">
+              <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
+            </template>
+          </select>
+        </label>
+      </div>
+
+      <div class="restore-warning" x-show="restoreManifest">
+        <strong>Внимание: операция перезаписывает данные</strong>
+        <span>Файлы будут восстановлены в пути из манифеста. Базы MySQL/MariaDB и PostgreSQL с целевыми именами будут удалены и созданы заново.</span>
+        <span>Системные компоненты применяются от root. Docker и Open Go Panel могут быть перезапущены; SSH, Firewall, Caddy и Nginx автоматически не перезапускаются.</span>
+        <span>Конфигурации сети, hostname, fstab, пользователей, SSH и Firewall копируются с источника. Проверьте их перед перезагрузкой; они могут не соответствовать новому VPS.</span>
+        <span>Перед восстановлением сделайте резервную копию целевого сервера. Для переноса на новый VPS предварительно установите необходимые службы и совместимые версии СУБД; желательно использовать ту же ОС и архитектуру.</span>
+        <span x-show="restoreServerId && restoreServerId === restoreManifest?.serverId">Выбран исходный сервер. Восстановление может откатить его текущее состояние.</span>
+      </div>
+
+      <div class="restore-items" x-show="restoreManifest">
+        <div class="restore-items-head">
+          <strong>Состав запуска</strong>
+          <span x-text="(restoreManifest?.items || []).length + ' элементов'"></span>
+        </div>
+        <template x-for="item in (restoreManifest?.items || [])" :key="item.itemId + ':' + item.kind">
+          <article class="restore-item">
+            <div>
+              <strong x-text="item.name"></strong>
+              <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName + (item.restoreDatabaseName && item.restoreDatabaseName !== item.databaseName ? ' → ' + item.restoreDatabaseName : '') : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
+            </div>
+            <span class="tag" :class="item.skipped ? 'tag-muted' : 'tag-ready'" x-text="item.skipped ? 'Пропущено' : 'Будет восстановлено'"></span>
+          </article>
+        </template>
+      </div>
+
+      <label class="restore-confirm" x-show="restoreManifest && !restoreResult">
+        <input type="checkbox" x-model="restoreConfirmed" :disabled="restoreBusy">
+        <span>Подтверждаю перезапись файлов и баз данных на выбранном целевом сервере.</span>
+      </label>
+
+      <div class="restore-result" x-show="restoreResult">
+        <strong>Восстановление завершено</strong>
+        <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems"></span>
+        <template x-for="item in (restoreResult?.items || [])" :key="item.itemId + ':' + item.snapshotId">
+          <div class="backup-result-item">
+            <span x-text="item.name"></span>
+            <code x-text="item.snapshotId.slice(0, 12)"></code>
+          </div>
+        </template>
+        <div class="backup-result-skipped" x-show="(restoreResult?.skippedItems || []).length">
+          <strong>Пропущено</strong>
+          <template x-for="item in (restoreResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
+        </div>
+      </div>
+
+      <p class="form-error" x-show="restoreError" x-text="restoreError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="closeRestore()" :disabled="restoreBusy">Закрыть</button>
+        <button type="button" class="button button-warning" @click="cancelRestore()" x-show="restoreBusy && restoreManifest">Остановить</button>
+        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConfirmed || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить весь запуск'"></button>
+      </div>
+    </section>
+  </div>
+
   <!-- Delete confirmation -->
   <div class="overlay" x-show="deleteConfirmation" x-transition.opacity @keydown.escape.window="cancelDelete()">
     <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" @click.outside="cancelDelete()">
@@ -240,7 +475,7 @@
         <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
         <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
       </div>
-      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» будет удалён из локальной конфигурации.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» и пароль Restic будут удалены из локальной конфигурации и системного хранилища. Данные репозитория в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
       <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>

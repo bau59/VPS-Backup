@@ -19,29 +19,47 @@ jobs:
             runner: windows-latest
             artifact: vps-backup-windows-amd64.exe
             binary: bin/vps-backup.exe
+            restic_os: windows
+            restic_arch: amd64
           - label: Linux x64
             runner: ubuntu-24.04
             artifact: vps-backup-linux-amd64
             binary: bin/vps-backup
+            restic_os: linux
+            restic_arch: amd64
           - label: Linux ARM64
             runner: ubuntu-24.04-arm
             artifact: vps-backup-linux-arm64
             binary: bin/vps-backup
+            restic_os: linux
+            restic_arch: arm64
           - label: macOS Intel
             runner: macos-15-intel
             artifact: vps-backup-macos-amd64
             arch: amd64
             binary: bin/vps-backup
+            restic_os: darwin
+            restic_arch: amd64
           - label: macOS Apple Silicon
             runner: macos-15
             artifact: vps-backup-macos-arm64
             arch: arm64
             binary: bin/vps-backup
+            restic_os: darwin
+            restic_arch: arm64
 
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download and verify bundled Restic
+        run: python scripts/fetch-restic.py --os ${{ matrix.restic_os }} --arch ${{ matrix.restic_arch }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -103,6 +121,9 @@ jobs:
           pattern: vps-backup-*
           path: dist
           merge-multiple: true
+
+      - name: Include third-party notices
+        run: cp THIRD_PARTY_NOTICES.md dist/
 
       - name: Generate checksums
         run: |

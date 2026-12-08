@@ -1,0 +1,614 @@
+package appservice
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/bau59/vps-backup/internal/backup"
+	"github.com/bau59/vps-backup/internal/model"
+	"github.com/bau59/vps-backup/internal/restic"
+	"github.com/bau59/vps-backup/internal/sshclient"
+	"github.com/google/uuid"
+)
+
+const resticPasswordSecret = "restic-password"
+
+var (
+	backupRunMu sync.Mutex
+	backupCancelMu sync.Mutex
+	backupCancel context.CancelFunc
+)
+
+type backupTask struct {
+	item                model.BackupItem
+	kind                string
+	filename            string
+	command             string
+	sourcePath          string
+	sourceIsDir         bool
+	skipped             bool
+	skipReason          string
+	databaseName        string
+	restoreDatabaseName string
+	engine              string
+}
+
+type resolvedDatabase struct {
+	name   string
+	engine string
+}
+
+func (s *AppService) GetProfileRepositoryStatus(profileID string) (model.ProfileRepositoryStatus, error) {
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	status := model.ProfileRepositoryStatus{
+		ProfileID:      profile.ID,
+		RepositoryPath: profile.StoragePath,
+	}
+
+	binary, err := restic.BinaryPath()
+	if err != nil {
+		return status, err
+	}
+	client, err := restic.NewWithBinary(binary, profile.StoragePath, "status-check")
+	if err != nil {
+		return status, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	status.ResticVersion, err = client.Version(ctx)
+	if err != nil {
+		return status, err
+	}
+	status.Initialized = client.RepositoryExists()
+	if !status.Initialized {
+		return status, nil
+	}
+
+	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
+	if err != nil {
+		return status, nil
+	}
+	status.PasswordStored = true
+
+	client, err = restic.NewWithBinary(binary, profile.StoragePath, password)
+	if err != nil {
+		return status, err
+	}
+	snapshots, err := client.Snapshots(ctx)
+	if err != nil {
+		return status, nil
+	}
+	status.Unlocked = true
+	status.SnapshotCount = len(snapshots)
+	return status, nil
+}
+
+func (s *AppService) InitializeProfileRepository(profileID, password string) (model.ProfileRepositoryStatus, error) {
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	if strings.TrimSpace(password) == "" || len(password) < 12 {
+		return model.ProfileRepositoryStatus{}, fmt.Errorf("Restic password must contain at least 12 characters")
+	}
+
+	binary, err := restic.BinaryPath()
+	if err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	client, err := restic.NewWithBinary(binary, profile.StoragePath, password)
+	if err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	if client.RepositoryExists() {
+		if _, err := client.Snapshots(ctx); err != nil {
+			return model.ProfileRepositoryStatus{}, fmt.Errorf("cannot unlock existing Restic repository: %w", err)
+		}
+		if err := s.vault.Set(profile.ID, resticPasswordSecret, password); err != nil {
+			return model.ProfileRepositoryStatus{}, err
+		}
+		return s.GetProfileRepositoryStatus(profile.ID)
+	}
+
+	previousPassword, previousPasswordErr := s.vault.Get(profile.ID, resticPasswordSecret)
+	hasPreviousPassword := previousPasswordErr == nil
+	if err := s.vault.Set(profile.ID, resticPasswordSecret, password); err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	if err := client.Init(ctx); err != nil {
+		if hasPreviousPassword {
+			_ = s.vault.Set(profile.ID, resticPasswordSecret, previousPassword)
+		} else {
+			_ = s.vault.Delete(profile.ID, resticPasswordSecret)
+		}
+		return model.ProfileRepositoryStatus{}, err
+	}
+	return s.GetProfileRepositoryStatus(profile.ID)
+}
+
+func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSnapshot, error) {
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return nil, err
+	}
+	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
+	if err != nil {
+		return nil, fmt.Errorf("Restic repository is locked; enter its password first")
+	}
+	client, err := restic.New(profile.StoragePath, password)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	snapshots, err := client.Snapshots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]model.BackupSnapshot, 0)
+	profileTag := "profile:" + profile.ID
+	for _, snapshot := range snapshots {
+		if !containsTag(snapshot.Tags, profileTag) || !containsTag(snapshot.Tags, "kind:manifest") {
+			continue
+		}
+		serverName := ""
+		serverID := tagValue(snapshot.Tags, "server:")
+		for _, server := range s.store.Snapshot().Servers {
+			if server.ID == serverID {
+				serverName = server.Name
+				break
+			}
+		}
+		result = append(result, model.BackupSnapshot{
+			ID:         snapshot.ID,
+			ShortID:    snapshot.ShortID,
+			Time:       snapshot.Time,
+			Hostname:   snapshot.Hostname,
+			ServerName: serverName,
+			Username:   snapshot.Username,
+			Tags:       snapshot.Tags,
+			Paths:      snapshot.Paths,
+		})
+	}
+	return result, nil
+}
+
+func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResult, error) {
+	backupRunMu.Lock()
+	defer backupRunMu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	backupCancelMu.Lock()
+	backupCancel = cancel
+	backupCancelMu.Unlock()
+	defer func() {
+		cancel()
+		backupCancelMu.Lock()
+		backupCancel = nil
+		backupCancelMu.Unlock()
+	}()
+
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return model.BackupRunResult{}, err
+	}
+	server, err := s.findServer(serverID)
+	if err != nil {
+		return model.BackupRunResult{}, err
+	}
+	result := model.BackupRunResult{
+		RunID:       uuid.NewString(),
+		ProfileID:   profile.ID,
+		ProfileName: profile.Name,
+		ServerID:    server.ID,
+		ServerName:  server.Name,
+		StartedAt:   time.Now().UTC(),
+		Items:       []model.BackupItemResult{},
+	}
+
+	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
+	if err != nil {
+		return result, fmt.Errorf("Restic repository password is not available in the system keyring")
+	}
+	resticClient, err := restic.New(profile.StoragePath, password)
+	if err != nil {
+		return result, err
+	}
+	if !resticClient.RepositoryExists() {
+		return result, fmt.Errorf("Restic repository is not initialized for profile %q", profile.Name)
+	}
+
+	serverInput := model.ServerInput{
+		ID:                 server.ID,
+		Name:               server.Name,
+		Host:               server.Host,
+		Port:               server.Port,
+		Username:           server.Username,
+		AuthMethod:         server.AuthMethod,
+		PrivateKeyPath:     server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	}
+	sshConfig, err := s.sshConfig(serverInput)
+	if err != nil {
+		return result, err
+	}
+	remote, _, err := sshclient.Dial(sshConfig)
+	if err != nil {
+		return result, err
+	}
+	defer remote.Close()
+
+	tasks, err := prepareBackupTasks(ctx, remote, profile)
+	if err != nil {
+		return result, err
+	}
+	if len(tasks) == 0 {
+		return result, fmt.Errorf("profile %q has no executable backup items", profile.Name)
+	}
+	manifest := model.BackupManifest{
+		Version:         1,
+		RunID:           result.RunID,
+		ProfileID:       profile.ID,
+		ProfileName:     profile.Name,
+		ServerID:        server.ID,
+		ServerName:      server.Name,
+		StartedAt:       result.StartedAt,
+		ExcludePatterns: append([]string{}, profile.ExcludePatterns...),
+		Items:           []model.BackupManifestItem{},
+	}
+	executableTasks := make([]backupTask, 0, len(tasks))
+	for _, task := range tasks {
+		if !task.skipped {
+			executableTasks = append(executableTasks, task)
+			continue
+		}
+		result.SkippedItems = append(result.SkippedItems, task.item.Name+": "+task.skipReason)
+		manifest.Items = append(manifest.Items, model.BackupManifestItem{
+			ItemID:          task.item.ID,
+			Name:            backupTaskDisplayName(task),
+			Type:            task.item.Type,
+			Kind:            task.kind,
+			SourcePath:      task.sourcePath,
+			SystemComponent: task.item.SystemComponent,
+			Skipped:         true,
+			SkipReason:      task.skipReason,
+		})
+	}
+	if len(executableTasks) == 0 {
+		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
+	}
+	result.TotalItems = len(executableTasks)
+
+	for _, task := range executableTasks {
+		tags := []string{
+			"profile:" + profile.ID,
+			"server:" + server.ID,
+			"run:" + result.RunID,
+			"item:" + task.item.ID,
+			"kind:" + task.kind,
+		}
+		if task.databaseName != "" {
+			encodedName := base64.RawURLEncoding.EncodeToString([]byte(task.databaseName))
+			tags = append(tags, "database:"+encodedName, "engine:"+task.engine)
+		}
+
+		snapshotHost := server.Name + "-" + shortServerID(server.ID)
+		snapshot, err := resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
+			return remote.StreamCommand(ctx, task.command, destination)
+		})
+		if err != nil {
+			return result, fmt.Errorf("backup %q failed after %d of %d streams: %w",
+				task.item.Name, result.CompletedItems, result.TotalItems, err)
+		}
+
+		itemResult := model.BackupItemResult{
+			ItemID:          task.item.ID,
+			Name:            task.item.Name,
+			Type:            task.item.Type,
+			SystemComponent: task.item.SystemComponent,
+			SnapshotID:      snapshot.ID,
+		}
+		if task.databaseName != "" {
+			itemResult.DatabaseName = task.databaseName
+			itemResult.Engine = task.engine
+		}
+		result.Items = append(result.Items, itemResult)
+		result.CompletedItems++
+		manifest.Items = append(manifest.Items, model.BackupManifestItem{
+			ItemID:              task.item.ID,
+			Name:                backupTaskDisplayName(task),
+			Type:                task.item.Type,
+			Kind:                task.kind,
+			SourcePath:          firstNonEmpty(task.sourcePath, task.item.SourcePath),
+			RestorePath:         task.item.RestorePath,
+			Filename:            task.filename,
+			SourceIsDir:         task.sourceIsDir,
+			SystemComponent:     task.item.SystemComponent,
+			DatabaseEngine:      task.engine,
+			DatabaseName:        task.databaseName,
+			RestoreDatabaseName: task.restoreDatabaseName,
+			SnapshotID:          snapshot.ID,
+		})
+	}
+	result.CompletedAt = time.Now().UTC()
+	manifest.CompletedAt = result.CompletedAt
+	manifestData, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return result, fmt.Errorf("encode backup manifest: %w", err)
+	}
+	manifestSnapshot, err := resticClient.BackupStream(
+		ctx,
+		"metadata/backup-manifest.json",
+		server.Name + "-" + shortServerID(server.ID),
+		[]string{
+			"profile:" + profile.ID,
+			"server:" + server.ID,
+			"run:" + result.RunID,
+			"kind:manifest",
+		},
+		func(destination io.Writer) error {
+			_, err := destination.Write(manifestData)
+			return err
+		},
+	)
+	if err != nil {
+		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
+	}
+	result.ManifestSnapshotID = manifestSnapshot.ID
+	return result, nil
+}
+
+func (s *AppService) CancelBackup() {
+	backupCancelMu.Lock()
+	cancel := backupCancel
+	backupCancelMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile model.Profile) ([]backupTask, error) {
+	tasks := make([]backupTask, 0)
+	postgresGlobalsAdded := false
+	mysqlGlobalsAdded := false
+	for _, item := range profile.Items {
+		switch item.Type {
+		case model.BackupItemFiles:
+			command, err := backup.BuildTarCommand(item.SourcePath, profile.ExcludePatterns)
+			if err != nil {
+				return nil, fmt.Errorf("prepare file item %q: %w", item.Name, err)
+			}
+			sourceTypeCommand, err := backup.BuildSourceTypeCommand(item.SourcePath)
+			if err != nil {
+				return nil, fmt.Errorf("inspect file item %q: %w", item.Name, err)
+			}
+			sourceType, err := remote.RunCommand(ctx, sourceTypeCommand)
+			if err != nil {
+				return nil, fmt.Errorf("inspect source path for item %q: %w", item.Name, err)
+			}
+			tasks = append(tasks, backupTask{
+				item:        item,
+				kind:        "files",
+				filename:    path.Join("items", item.ID, "payload.tar"),
+				command:     command,
+				sourceIsDir: strings.TrimSpace(sourceType) == "directory",
+			})
+
+		case model.BackupItemSystem:
+			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, profile.ExcludePatterns)
+			if err != nil {
+				return nil, fmt.Errorf("prepare server component %q: %w", item.Name, err)
+			}
+			componentPresent := true
+			if len(streams) > 0 && streams[0].Optional && remote != nil {
+				presence, err := remote.RunCommand(ctx, streams[0].PresenceCommand)
+				if err != nil {
+					return nil, fmt.Errorf("check server component %q: %w", item.Name, err)
+				}
+				componentPresent = strings.TrimSpace(presence) == "present"
+			}
+			if !componentPresent && profile.Preset != model.ProfilePresetFullVPS {
+				return nil, fmt.Errorf("server component %q is required by this profile but is not installed", item.Name)
+			}
+			for _, stream := range streams {
+				task := backupTask{
+					item:       item,
+					kind:       stream.Kind,
+					filename:   path.Join("items", item.ID, stream.Filename),
+					command:    stream.Command,
+					sourcePath: stream.SourcePath,
+				}
+				if !componentPresent {
+					task.skipped = true
+					task.skipReason = "Open Go Panel is not installed on the source server"
+				}
+				tasks = append(tasks, task)
+			}
+
+		case model.BackupItemDatabase:
+			databases, err := resolveDatabases(ctx, remote, item)
+			if err != nil {
+				return nil, fmt.Errorf("discover databases for item %q: %w", item.Name, err)
+			}
+			hasPostgreSQL := false
+			hasMySQL := false
+			mysqlEngine := ""
+			for _, database := range databases {
+				command, err := backup.BuildDatabaseDumpCommand(database.engine, database.name)
+				if err != nil {
+					return nil, err
+				}
+				extension := ".sql"
+				if database.engine == model.DatabaseEnginePostgreSQL {
+					extension = ".dump"
+					hasPostgreSQL = true
+				}
+				if database.engine == model.DatabaseEngineMySQL || database.engine == model.DatabaseEngineMariaDB {
+					hasMySQL = true
+					mysqlEngine = database.engine
+				}
+				encodedName := base64.RawURLEncoding.EncodeToString([]byte(database.name))
+				restoreDatabaseName := database.name
+				if item.RestoreDatabaseName != "" && item.RestoreDatabaseName != "*" {
+					restoreDatabaseName = item.RestoreDatabaseName
+				}
+				tasks = append(tasks, backupTask{
+					item:                item,
+					kind:                "database",
+					filename:            path.Join("items", item.ID, "database-"+encodedName+extension),
+					command:             command,
+					databaseName:        database.name,
+					restoreDatabaseName: restoreDatabaseName,
+					engine:              database.engine,
+				})
+			}
+			if hasPostgreSQL && !postgresGlobalsAdded {
+				postgresGlobalsAdded = true
+				tasks = append(tasks, backupTask{
+					item:                item,
+					kind:                "database-globals",
+					filename:            path.Join("items", item.ID, "postgres-globals.sql"),
+					command:             backup.BuildPostgreSQLGlobalsCommand(),
+					engine: model.DatabaseEnginePostgreSQL,
+				})
+			}
+			if hasMySQL && !mysqlGlobalsAdded {
+				mysqlGlobalsAdded = true
+				tasks = append(tasks, backupTask{
+					item:                item,
+					kind:                "database-globals",
+					filename:            path.Join("items", item.ID, "mysql-global-users.sql"),
+					command:             backup.BuildMySQLGlobalsCommand(),
+					engine: mysqlEngine,
+				})
+			}
+		default:
+			return nil, fmt.Errorf("unsupported backup item type %q", item.Type)
+		}
+	}
+	return tasks, nil
+}
+
+func resolveDatabases(ctx context.Context, remote *sshclient.Client, item model.BackupItem) ([]resolvedDatabase, error) {
+	engines := []string{item.DatabaseEngine}
+	if item.DatabaseEngine == model.DatabaseEngineAuto {
+		engines = []string{model.DatabaseEngineMySQL, model.DatabaseEnginePostgreSQL}
+	}
+
+	result := make([]resolvedDatabase, 0)
+	for _, engine := range engines {
+		command, err := backup.BuildDatabaseListCommand(engine)
+		if err != nil {
+			return nil, err
+		}
+		output, err := remote.RunCommand(ctx, command)
+		if err != nil {
+			return nil, fmt.Errorf("%s database discovery: %w", engine, err)
+		}
+		names, available := backup.ParseDatabaseList(output)
+		if !available {
+			continue
+		}
+		for _, name := range names {
+			if item.DatabaseName != "*" && name != item.DatabaseName {
+				continue
+			}
+			result = append(result, resolvedDatabase{name: name, engine: engine})
+		}
+	}
+
+	if item.DatabaseName != "*" && len(result) > 1 {
+		return nil, fmt.Errorf("database %q exists in more than one engine; select MySQL/MariaDB or PostgreSQL explicitly", item.DatabaseName)
+	}
+	if len(result) == 0 {
+		if item.DatabaseName == "*" {
+			return nil, fmt.Errorf("no accessible MySQL/MariaDB or PostgreSQL databases were found")
+		}
+		return nil, fmt.Errorf("database %q was not found or is not accessible", item.DatabaseName)
+	}
+	return result, nil
+}
+
+func (s *AppService) findProfile(profileID string) (model.Profile, error) {
+	if strings.TrimSpace(profileID) == "" {
+		return model.Profile{}, fmt.Errorf("profile ID is required")
+	}
+	for _, profile := range s.store.Snapshot().Profiles {
+		if profile.ID == profileID {
+			return profile, nil
+		}
+	}
+	return model.Profile{}, fmt.Errorf("profile %q was not found", profileID)
+}
+
+func (s *AppService) findServer(serverID string) (model.Server, error) {
+	if strings.TrimSpace(serverID) == "" {
+		return model.Server{}, fmt.Errorf("server ID is required")
+	}
+	for _, server := range s.store.Snapshot().Servers {
+		if server.ID == serverID {
+			return server, nil
+		}
+	}
+	return model.Server{}, fmt.Errorf("server %q was not found", serverID)
+}
+
+func backupTaskDisplayName(task backupTask) string {
+	if task.kind == "database-globals" {
+		if task.engine == model.DatabaseEnginePostgreSQL {
+			return "PostgreSQL roles"
+		}
+		return "MySQL users and grants"
+	}
+	return task.item.Name
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func tagValue(tags []string, prefix string) string {
+	for _, tag := range tags {
+		if strings.HasPrefix(tag, prefix) {
+			return strings.TrimPrefix(tag, prefix)
+		}
+	}
+	return ""
+}
+
+func shortServerID(id string) string {
+	id = strings.ReplaceAll(id, "-", "")
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+func containsTag(tags []string, value string) bool {
+	for _, tag := range tags {
+		if tag == value {
+			return true
+		}
+	}
+	return false
+}

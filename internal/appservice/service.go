@@ -53,8 +53,18 @@ func (s *AppService) GetProfiles() ([]model.Profile, error) {
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
+		if profiles[i].Items == nil {
+			profiles[i].Items = legacyBackupItems(profiles[i])
+		}
+		if profiles[i].Items == nil {
+			profiles[i].Items = []model.BackupItem{}
+		}
 		if len(profiles[i].Targets) == 0 {
-			profiles[i].Targets = []string{model.BackupTargetFiles}
+			if len(profiles[i].Items) > 0 {
+				profiles[i].Targets = backupTargets(profiles[i].Items)
+			} else {
+				profiles[i].Targets = []string{model.BackupTargetFiles}
+			}
 		}
 		if profiles[i].IncludePaths == nil {
 			profiles[i].IncludePaths = []string{}
@@ -67,6 +77,39 @@ func (s *AppService) GetProfiles() ([]model.Profile, error) {
 }
 
 func (s *AppService) GetProfileOptions() model.ProfileOptions {
+	openGoPanelItems := []model.BackupItem{
+		databaseBackupItem(),
+		systemBackupItem(model.SystemComponentOpenGoPanel),
+		systemBackupItem(model.SystemComponentApplications),
+		systemBackupItem(model.SystemComponentCaddy),
+		systemBackupItem(model.SystemComponentUsers),
+		systemBackupItem(model.SystemComponentSystem),
+		systemBackupItem(model.SystemComponentSystemd),
+		systemBackupItem(model.SystemComponentCron),
+		systemBackupItem(model.SystemComponentDocker),
+		systemBackupItem(model.SystemComponentSSH),
+		systemBackupItem(model.SystemComponentFirewall),
+	}
+	fullServerItems := []model.BackupItem{
+		databaseBackupItem(),
+		systemBackupItem(model.SystemComponentOpenGoPanel),
+		systemBackupItem(model.SystemComponentServerFiles),
+		systemBackupItem(model.SystemComponentUsers),
+		systemBackupItem(model.SystemComponentSystem),
+		systemBackupItem(model.SystemComponentSystemd),
+		systemBackupItem(model.SystemComponentCron),
+		systemBackupItem(model.SystemComponentDocker),
+		systemBackupItem(model.SystemComponentCaddy),
+		systemBackupItem(model.SystemComponentNginx),
+		systemBackupItem(model.SystemComponentSSH),
+		systemBackupItem(model.SystemComponentFirewall),
+	}
+	webStackItems := []model.BackupItem{
+		databaseBackupItem(),
+		systemBackupItem(model.SystemComponentApplications),
+		systemBackupItem(model.SystemComponentCaddy),
+		systemBackupItem(model.SystemComponentNginx),
+	}
 	return model.ProfileOptions{
 		Targets: []model.BackupTarget{
 			{ID: model.BackupTargetApplications, Name: "Приложения", Description: "Каталоги проектов, релизы и файлы развёртывания."},
@@ -79,14 +122,103 @@ func (s *AppService) GetProfileOptions() model.ProfileOptions {
 			{ID: model.BackupTargetFiles, Name: "Произвольные каталоги", Description: "Любые абсолютные пути, выбранные вручную через SFTP."},
 		},
 		Presets: []model.ProfilePreset{
-			{ID: model.ProfilePresetCustom, Name: "Свой профиль", Description: "Выберите только те разделы, которые нужны.", Targets: []string{model.BackupTargetFiles}},
-			{ID: model.ProfilePresetFullVPS, Name: "Полный VPS", Description: "Типовой полный состав для произвольного Linux-сервера.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetFiles}},
-			{ID: model.ProfilePresetOpenGoPanel, Name: "Open Go Panel", Description: "Полный профиль сервера с Open Go Panel.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetOpenGoPanel, model.BackupTargetFiles}},
-			{ID: model.ProfilePresetWebStack, Name: "Веб-проекты", Description: "Приложения, базы данных и конфигурация веб-сервера.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetSystem, model.BackupTargetWebServer, model.BackupTargetFiles}},
-			{ID: model.ProfilePresetDatabases, Name: "Только базы данных", Description: "Профиль для резервирования обнаруженных баз данных.", Targets: []string{model.BackupTargetDatabases}},
-			{ID: model.ProfilePresetFiles, Name: "Файлы и каталоги", Description: "Ручной выбор каталогов через SFTP-браузер или список путей.", Targets: []string{model.BackupTargetFiles}},
+			{ID: model.ProfilePresetCustom, Name: "Свой профиль", Description: "Добавьте файлы, базы данных или системные компоненты.", Targets: []string{}, Items: []model.BackupItem{}},
+			{ID: model.ProfilePresetFullVPS, Name: "Полный VPS", Description: "Файлы сервера, базы данных, пользователи, службы и системные настройки.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetFiles}, Items: fullServerItems},
+			{ID: model.ProfilePresetOpenGoPanel, Name: "Open Go Panel", Description: "Панель, проекты, базы, Caddy, Docker, пользователи и системные настройки для переноса на другой VPS.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetOpenGoPanel, model.BackupTargetFiles}, Items: openGoPanelItems},
+			{ID: model.ProfilePresetWebStack, Name: "Веб-проекты", Description: "Приложения, базы данных и конфигурации веб-серверов.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetWebServer}, Items: webStackItems},
+			{ID: model.ProfilePresetDatabases, Name: "Только базы данных", Description: "Все обнаруженные базы данных с сохранением исходных имён.", Targets: []string{model.BackupTargetDatabases}, Items: []model.BackupItem{databaseBackupItem()}},
+			{ID: model.ProfilePresetFiles, Name: "Файлы и каталоги", Description: "Добавьте исходные каталоги и пути восстановления.", Targets: []string{model.BackupTargetFiles}, Items: []model.BackupItem{}},
 		},
 	}
+}
+
+func databaseBackupItem() model.BackupItem {
+	return model.BackupItem{
+		Type:                model.BackupItemDatabase,
+		Name:                "Все базы данных",
+		DatabaseEngine:      model.DatabaseEngineAuto,
+		DatabaseName:        "*",
+		RestoreDatabaseName: "*",
+	}
+}
+
+func systemBackupItem(component string) model.BackupItem {
+	return model.BackupItem{
+		Type:            model.BackupItemSystem,
+		Name:            systemComponentName(component),
+		SystemComponent: component,
+	}
+}
+
+func systemComponentName(component string) string {
+	switch component {
+	case model.SystemComponentOpenGoPanel:
+		return "Open Go Panel"
+	case model.SystemComponentApplications:
+		return "Приложения и проекты"
+	case model.SystemComponentServerFiles:
+		return "Файловая система сервера"
+	case model.SystemComponentCaddy:
+		return "Caddy"
+	case model.SystemComponentNginx:
+		return "Nginx"
+	case model.SystemComponentUsers:
+		return "Пользователи и группы"
+	case model.SystemComponentSystem:
+		return "Системные настройки"
+	case model.SystemComponentSystemd:
+		return "Systemd и службы"
+	case model.SystemComponentCron:
+		return "Cron"
+	case model.SystemComponentDocker:
+		return "Docker"
+	case model.SystemComponentSSH:
+		return "SSH"
+	case model.SystemComponentFirewall:
+		return "Firewall"
+	default:
+		return component
+	}
+}
+
+func legacyBackupItems(profile model.Profile) []model.BackupItem {
+	items := make([]model.BackupItem, 0)
+	addSystem := func(component string) {
+		items = append(items, systemBackupItem(component))
+	}
+	for _, source := range profile.IncludePaths {
+		source = path.Clean(strings.TrimSpace(source))
+		if source == "." || !path.IsAbs(source) {
+			continue
+		}
+		items = append(items, model.BackupItem{
+			ID:         uuid.NewSHA1(uuid.NameSpaceURL, []byte(profile.ID+":"+source)).String(),
+			Name:       source,
+			Type:       model.BackupItemFiles,
+			SourcePath: source,
+			RestorePath: source,
+		})
+	}
+	for _, target := range profile.Targets {
+		switch target {
+		case model.BackupTargetDatabases:
+			items = append(items, databaseBackupItem())
+		case model.BackupTargetApplications:
+			addSystem(model.SystemComponentApplications)
+		case model.BackupTargetUsers:
+			addSystem(model.SystemComponentUsers)
+		case model.BackupTargetSystem:
+			addSystem(model.SystemComponentSystem)
+		case model.BackupTargetDocker:
+			addSystem(model.SystemComponentDocker)
+		case model.BackupTargetWebServer:
+			addSystem(model.SystemComponentCaddy)
+			addSystem(model.SystemComponentNginx)
+		case model.BackupTargetOpenGoPanel:
+			addSystem(model.SystemComponentOpenGoPanel)
+		}
+	}
+	return items
 }
 
 func (s *AppService) SelectPrivateKeyFile() (string, error) {
@@ -340,9 +472,24 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 		seenTargets[item] = struct{}{}
 		targets = append(targets, item)
 	}
-	if len(targets) == 0 {
-		return model.Profile{}, fmt.Errorf("select at least one backup target")
+	items, err := normalizeBackupItems(input.Items)
+	if err != nil {
+		return model.Profile{}, err
 	}
+	input.Items = items
+	if len(items) > 0 {
+		targets = backupTargets(items)
+		input.IncludePaths = make([]string, 0)
+		for _, item := range items {
+			if item.Type == model.BackupItemFiles {
+				input.IncludePaths = append(input.IncludePaths, item.SourcePath)
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return model.Profile{}, fmt.Errorf("add at least one backup item")
+	}
+
 	input.Targets = targets
 
 	storagePath := strings.TrimSpace(input.StoragePath)
@@ -359,6 +506,18 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	}
 	if !storageInfo.IsDir() {
 		return model.Profile{}, fmt.Errorf("backup storage path is not a directory")
+	}
+	for _, existing := range s.store.Snapshot().Profiles {
+		if existing.ID == input.ID || strings.TrimSpace(existing.StoragePath) == "" {
+			continue
+		}
+		if storagePathsOverlap(existing.StoragePath, absoluteStoragePath) {
+			return model.Profile{}, fmt.Errorf("backup storage directory overlaps the directory assigned to profile %q", existing.Name)
+		}
+		existingInfo, statErr := os.Stat(existing.StoragePath)
+		if statErr == nil && os.SameFile(storageInfo, existingInfo) {
+			return model.Profile{}, fmt.Errorf("backup storage directory is already assigned to profile %q", existing.Name)
+		}
 	}
 	input.StoragePath = filepath.Clean(absoluteStoragePath)
 
@@ -417,7 +576,195 @@ func (s *AppService) DeleteProfile(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("profile ID is required")
 	}
-	return s.store.DeleteProfile(id)
+	if err := s.store.DeleteProfile(id); err != nil {
+		return err
+	}
+	if err := s.vault.Delete(id, resticPasswordSecret); err != nil {
+		return fmt.Errorf("profile was deleted, but its saved Restic password could not be removed: %w", err)
+	}
+	return nil
+}
+
+func sameStoragePath(left, right string) bool {
+	left = filepath.Clean(left)
+	right = filepath.Clean(right)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
+}
+
+func storagePathsOverlap(left, right string) bool {
+	if sameStoragePath(left, right) {
+		return true
+	}
+	left = filepath.Clean(left)
+	right = filepath.Clean(right)
+	within := func(parent, child string) bool {
+		relative, err := filepath.Rel(parent, child)
+		if err != nil {
+			return false
+		}
+		if runtime.GOOS == "windows" {
+			relative = strings.ToLower(relative)
+		}
+		return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator)))
+	}
+	return within(left, right) || within(right, left)
+}
+
+func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) {
+	result := make([]model.BackupItem, 0, len(items))
+	seenIDs := make(map[string]struct{}, len(items))
+
+	for i, item := range items {
+		item.ID = strings.TrimSpace(item.ID)
+		if item.ID == "" {
+			item.ID = uuid.NewString()
+		}
+		if _, exists := seenIDs[item.ID]; exists {
+			return nil, fmt.Errorf("duplicate backup item ID %q", item.ID)
+		}
+		seenIDs[item.ID] = struct{}{}
+
+		item.Name = strings.TrimSpace(item.Name)
+		switch item.Type {
+		case model.BackupItemFiles:
+			sourcePath := strings.TrimSpace(item.SourcePath)
+			if !path.IsAbs(sourcePath) {
+				return nil, fmt.Errorf("backup item %d source path must be absolute", i+1)
+			}
+			item.SourcePath = path.Clean(sourcePath)
+			restorePath := strings.TrimSpace(item.RestorePath)
+			if restorePath == "" {
+				restorePath = item.SourcePath
+			}
+			if !path.IsAbs(restorePath) {
+				return nil, fmt.Errorf("backup item %d restore path must be absolute", i+1)
+			}
+			item.RestorePath = path.Clean(restorePath)
+			if item.Name == "" {
+				item.Name = item.SourcePath
+			}
+			item.DatabaseEngine = ""
+			item.DatabaseName = ""
+			item.RestoreDatabaseName = ""
+			item.SystemComponent = ""
+
+		case model.BackupItemDatabase:
+			if item.DatabaseEngine == "" {
+				item.DatabaseEngine = model.DatabaseEngineAuto
+			}
+			if !validDatabaseEngine(item.DatabaseEngine) {
+				return nil, fmt.Errorf("backup item %d has unsupported database engine %q", i+1, item.DatabaseEngine)
+			}
+			item.DatabaseName = strings.TrimSpace(item.DatabaseName)
+			if item.DatabaseName == "" {
+				return nil, fmt.Errorf("backup item %d database name is required", i+1)
+			}
+			item.RestoreDatabaseName = strings.TrimSpace(item.RestoreDatabaseName)
+			if item.RestoreDatabaseName == "" {
+				item.RestoreDatabaseName = item.DatabaseName
+			}
+			if item.DatabaseName == "*" && item.RestoreDatabaseName != "*" {
+				return nil, fmt.Errorf("backup item %d must preserve source database names when backing up all databases", i+1)
+			}
+			if strings.ContainsAny(item.DatabaseName+item.RestoreDatabaseName, "\x00\r\n") {
+				return nil, fmt.Errorf("backup item %d database names contain invalid characters", i+1)
+			}
+			if item.Name == "" {
+				item.Name = item.DatabaseName
+			}
+			item.SourcePath = ""
+			item.RestorePath = ""
+			item.SystemComponent = ""
+
+		case model.BackupItemSystem:
+			if !validSystemComponent(item.SystemComponent) {
+				return nil, fmt.Errorf("backup item %d has unsupported system component %q", i+1, item.SystemComponent)
+			}
+			if item.Name == "" {
+				item.Name = systemComponentName(item.SystemComponent)
+			}
+			item.SourcePath = ""
+			item.RestorePath = ""
+			item.DatabaseEngine = ""
+			item.DatabaseName = ""
+			item.RestoreDatabaseName = ""
+
+		default:
+			return nil, fmt.Errorf("backup item %d has unsupported type %q", i+1, item.Type)
+		}
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+func validDatabaseEngine(engine string) bool {
+	switch engine {
+	case model.DatabaseEngineAuto, model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB, model.DatabaseEnginePostgreSQL:
+		return true
+	default:
+		return false
+	}
+}
+
+func validSystemComponent(component string) bool {
+	switch component {
+	case model.SystemComponentOpenGoPanel,
+		model.SystemComponentApplications,
+		model.SystemComponentServerFiles,
+		model.SystemComponentCaddy,
+		model.SystemComponentNginx,
+		model.SystemComponentUsers,
+		model.SystemComponentSystem,
+		model.SystemComponentSystemd,
+		model.SystemComponentCron,
+		model.SystemComponentDocker,
+		model.SystemComponentSSH,
+		model.SystemComponentFirewall:
+		return true
+	default:
+		return false
+	}
+}
+
+func backupTargets(items []model.BackupItem) []string {
+	targets := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	add := func(target string) {
+		if _, exists := seen[target]; exists {
+			return
+		}
+		seen[target] = struct{}{}
+		targets = append(targets, target)
+	}
+	for _, item := range items {
+		switch item.Type {
+		case model.BackupItemFiles:
+			add(model.BackupTargetFiles)
+		case model.BackupItemDatabase:
+			add(model.BackupTargetDatabases)
+		case model.BackupItemSystem:
+			switch item.SystemComponent {
+			case model.SystemComponentOpenGoPanel:
+				add(model.BackupTargetOpenGoPanel)
+			case model.SystemComponentApplications:
+				add(model.BackupTargetApplications)
+			case model.SystemComponentUsers:
+				add(model.BackupTargetUsers)
+			case model.SystemComponentDocker:
+				add(model.BackupTargetDocker)
+			case model.SystemComponentCaddy, model.SystemComponentNginx:
+				add(model.BackupTargetWebServer)
+			case model.SystemComponentServerFiles:
+				add(model.BackupTargetFiles)
+			default:
+				add(model.BackupTargetSystem)
+			}
+		}
+	}
+	return targets
 }
 
 func validBackupTarget(target string) bool {

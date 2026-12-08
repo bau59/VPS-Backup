@@ -1,0 +1,1 @@
+Build workflows download a platform-specific Restic 0.20.0 binary here before compiling the application. The executable is embedded into the desktop application and extracted to the user's cache directory at runtime.

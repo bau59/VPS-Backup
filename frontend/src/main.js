@@ -31,6 +31,29 @@ Alpine.data("app", () => ({
   deleteConfirmation: null,
   deleteBusy: false,
   deleteError: "",
+  backupModalOpen: false,
+  backupForm: {},
+  backupPassword: "",
+  backupRepositoryStatus: null,
+  backupBusy: false,
+  backupError: "",
+  backupResult: null,
+  historyModalOpen: false,
+  historyBusy: false,
+  historyError: "",
+  historyProfileId: "",
+  historyProfileName: "",
+  historySnapshots: [],
+  restoreModalOpen: false,
+  restoreBusy: false,
+  restoreError: "",
+  restoreManifest: null,
+  restoreSnapshot: null,
+  restoreProfileId: "",
+  restoreProfileName: "",
+  restoreServerId: "",
+  restoreConfirmed: false,
+  restoreResult: null,
 
   async init() {
     try {
@@ -174,15 +197,79 @@ Alpine.data("app", () => ({
   async addCurrentPathToProfile() {
     const profile = this.profiles.find(item => item.id === this.selectedProfileId);
     if (!profile) return;
-    const paths = [...(profile.includePaths || [])];
-    if (!paths.includes(this.browsePath)) paths.push(this.browsePath);
+    const items = [...(profile.items || [])];
+    if (!items.some(item => item.type === "files" && item.sourcePath === this.browsePath)) {
+      items.push({
+        id: "",
+        name: this.browsePath,
+        type: "files",
+        sourcePath: this.browsePath,
+        restorePath: this.browsePath
+      });
+    }
     try {
-      await AppService.SaveProfile({ ...profile, includePaths: paths });
+      await AppService.SaveProfile({ ...profile, items });
       await this.refresh();
       this.browserOpen = false;
     } catch (error) {
       this.browserError = this.errorMessage(error);
     }
+  },
+
+  newBackupItem(type) {
+    if (type === "files") {
+      return { id: "", name: "", type: "files", sourcePath: "", restorePath: "" };
+    }
+    if (type === "database") {
+      return {
+        id: "", name: "", type: "database",
+        databaseEngine: "auto", databaseName: "", restoreDatabaseName: ""
+      };
+    }
+    return { id: "", name: "Системный компонент", type: "system", systemComponent: "system" };
+  },
+
+  addBackupItem(type) {
+    if (!Array.isArray(this.profileForm.items)) this.profileForm.items = [];
+    this.profileForm.items.push(this.newBackupItem(type));
+  },
+
+  removeBackupItem(index) {
+    this.profileForm.items.splice(index, 1);
+  },
+
+  backupItemTypeLabel(type) {
+    const labels = { files: "Файлы", database: "База данных", system: "Компонент сервера" };
+    return labels[type] || type;
+  },
+
+  systemComponentLabel(component) {
+    const labels = {
+      open_go_panel: "Open Go Panel",
+      applications: "Приложения и проекты",
+      server_files: "Файловая система сервера",
+      caddy: "Caddy",
+      nginx: "Nginx",
+      users: "Пользователи и группы",
+      system: "Системные настройки",
+      systemd: "Systemd и службы",
+      cron: "Cron",
+      docker: "Docker",
+      ssh: "SSH",
+      firewall: "Firewall"
+    };
+    return labels[component] || component;
+  },
+
+  backupItemSummary(item) {
+    if (item.type === "files") return (item.sourcePath || "Источник не задан") + " → " + (item.restorePath || "путь не задан");
+    if (item.type === "database") {
+      const source = item.databaseName === "*" ? "Все базы" : (item.databaseName || "БД не выбрана");
+      const target = item.restoreDatabaseName === "*" ? "исходные имена" : (item.restoreDatabaseName || "имя не задано");
+      return (item.databaseEngine || "auto") + " / " + source + " → " + target;
+    }
+    if (item.type === "system") return this.systemComponentLabel(item.systemComponent);
+    return item.name || item.type;
   },
 
   openNewProfile() {
@@ -192,12 +279,12 @@ Alpine.data("app", () => ({
       name: "",
       description: preset?.description || "",
       preset: preset?.id || "custom",
-      targets: [...(preset?.targets || ["files"])],
+      targets: [...(preset?.targets || [])],
+      items: [...(preset?.items || [])].map(item => ({ ...item })),
       includePaths: [],
       excludePatterns: [],
       storagePath: ""
     };
-    this.profilePathsText = "";
     this.profileExcludesText = "";
     this.formError = "";
     this.profileFormOpen = true;
@@ -206,7 +293,8 @@ Alpine.data("app", () => ({
   applyProfilePreset() {
     const preset = this.profileOptions.presets.find(item => item.id === this.profileForm.preset);
     if (!preset) return;
-    this.profileForm.targets = [...preset.targets];
+    this.profileForm.targets = [...(preset.targets || [])];
+    this.profileForm.items = [...(preset.items || [])].map(item => ({ ...item }));
     if (!this.profileForm.name) this.profileForm.name = preset.name;
     this.profileForm.description = preset.description;
   },
@@ -219,10 +307,10 @@ Alpine.data("app", () => ({
     this.profileForm = {
       ...profile,
       preset: profile.preset || "custom",
-      targets: [...(profile.targets || ["files"])],
+      targets: [...(profile.targets || [])],
+      items: [...(profile.items || [])].map(item => ({ ...item })),
       storagePath: profile.storagePath || ""
     };
-    this.profilePathsText = (profile.includePaths || []).join("\n");
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
     this.profileFormOpen = true;
@@ -230,24 +318,180 @@ Alpine.data("app", () => ({
 
   async saveProfile() {
     this.formError = "";
-    const targets = this.profileForm.targets || [];
-    if (targets.length === 0) {
-      this.formError = "Выберите хотя бы один раздел резервирования.";
+    const items = this.profileForm.items || [];
+    if (items.length === 0) {
+      this.formError = "Добавьте хотя бы один элемент: файлы, базу данных или компонент сервера.";
       return;
     }
     if (!this.profileForm.storagePath?.trim()) {
       this.formError = "Выберите папку хранения резервных копий на этом компьютере.";
       return;
     }
-    const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
+    const includePaths = items.filter(item => item.type === "files").map(item => item.sourcePath).filter(Boolean);
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     try {
-      await AppService.SaveProfile({ ...this.profileForm, targets, includePaths, excludePatterns });
+      await AppService.SaveProfile({
+        ...this.profileForm,
+        items,
+        includePaths,
+        excludePatterns
+      });
       this.profileFormOpen = false;
       await this.refresh();
     } catch (error) {
       this.formError = this.errorMessage(error);
     }
+  },
+
+  async openBackup(profile) {
+    this.backupForm = {
+      profileId: profile.id,
+      profileName: profile.name,
+      serverId: this.servers[0]?.id || ""
+    };
+    this.backupPassword = "";
+    this.backupRepositoryStatus = null;
+    this.backupResult = null;
+    this.backupError = "";
+    this.backupModalOpen = true;
+    await this.loadBackupRepositoryStatus();
+  },
+
+  async loadBackupRepositoryStatus() {
+    if (!this.backupForm.profileId) return;
+    try {
+      this.backupRepositoryStatus = await AppService.GetProfileRepositoryStatus(this.backupForm.profileId);
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+    }
+  },
+
+  async runBackup() {
+    this.backupError = "";
+    this.backupResult = null;
+    if (!this.backupForm.serverId) {
+      this.backupError = "Выберите сервер для выполнения плана.";
+      return;
+    }
+
+    this.backupBusy = true;
+    try {
+      if (!this.backupRepositoryStatus?.unlocked) {
+        if (!this.backupPassword) {
+          throw new Error("Введите пароль Restic для создания или разблокировки хранилища.");
+        }
+        this.backupRepositoryStatus = await AppService.InitializeProfileRepository(
+          this.backupForm.profileId,
+          this.backupPassword
+        );
+        this.backupPassword = "";
+      }
+
+      this.backupResult = await AppService.RunBackup(
+        this.backupForm.serverId,
+        this.backupForm.profileId
+      );
+      await this.loadBackupRepositoryStatus();
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+      await this.loadBackupRepositoryStatus();
+    } finally {
+      this.backupBusy = false;
+    }
+  },
+
+  async cancelBackup() {
+    if (!this.backupBusy) return;
+    try {
+      await AppService.CancelBackup();
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+    }
+  },
+
+  async openBackupHistory(profile) {
+    this.historyProfileId = profile.id;
+    this.historyProfileName = profile.name;
+    this.historySnapshots = [];
+    this.historyError = "";
+    this.historyBusy = true;
+    this.historyModalOpen = true;
+    try {
+      this.historySnapshots = await AppService.GetProfileBackupHistory(profile.id) || [];
+    } catch (error) {
+      this.historyError = this.errorMessage(error);
+    } finally {
+      this.historyBusy = false;
+    }
+  },
+
+  async openRestore(snapshot) {
+    this.restoreSnapshot = snapshot;
+    this.restoreProfileId = this.historyProfileId;
+    this.restoreProfileName = this.historyProfileName;
+    this.restoreServerId = "";
+    this.restoreManifest = null;
+    this.restoreError = "";
+    this.restoreResult = null;
+    this.restoreConfirmed = false;
+    this.restoreBusy = true;
+    this.restoreModalOpen = true;
+    try {
+      this.restoreManifest = await AppService.GetBackupRunManifest(
+        this.restoreProfileId,
+        snapshot.id
+      );
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    } finally {
+      this.restoreBusy = false;
+    }
+  },
+
+  async runRestore() {
+    this.restoreError = "";
+    if (!this.restoreConfirmed) {
+      this.restoreError = "Подтвердите перезапись данных на целевом сервере.";
+      return;
+    }
+    if (!this.restoreServerId) {
+      this.restoreError = "Выберите целевой сервер.";
+      return;
+    }
+
+    this.restoreBusy = true;
+    this.restoreResult = null;
+    try {
+      this.restoreResult = await AppService.RestoreBackupRun(
+        this.restoreServerId,
+        this.restoreProfileId,
+        this.restoreSnapshot.id
+      );
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    } finally {
+      this.restoreBusy = false;
+    }
+  },
+
+  async cancelRestore() {
+    if (!this.restoreBusy) return;
+    try {
+      await AppService.CancelRestore();
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    }
+  },
+
+  closeRestore() {
+    if (this.restoreBusy) return;
+    this.restoreModalOpen = false;
+  },
+
+  formatDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
   },
 
   deleteProfile(profile) {
