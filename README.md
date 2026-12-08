@@ -30,13 +30,15 @@ The initial scaffold includes:
 - Local server and backup-profile configuration.
 - SFTP directory browser for selecting remote paths.
 - Reusable, server-independent backup profiles with presets for full VPS, Open Go Panel, web projects, databases and custom files.
-- A separate local backup destination directory selected on the user's computer for each profile.
-- Backup target selection for applications, databases, users, system configuration, Docker, Caddy/Nginx, Open Go Panel and arbitrary paths.
-- Include paths and exclude patterns in reusable backup profiles.
+- A separate local Restic repository directory selected on the user's computer for each profile.
+- Typed profile items for remote files/directories, individual databases and server components, each with an explicit restore destination where applicable.
+- Presets for full VPS recovery and Open Go Panel migration, including database discovery, Caddy/Nginx, users, system configuration, systemd, cron, Docker, SSH and firewall components.
+- Legacy profile paths and target categories are converted to typed items when loaded.
+- Exclude patterns for file backup items.
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
-Profiles currently store a backup plan only. The Restic backup and restore workflows are not implemented yet.
+Profiles currently store a typed backup plan and restore destinations only. Remote discovery, streaming backup into Restic, snapshot history and restore workflows are not implemented yet. The Open Go Panel preset defines the intended recovery components; it does not yet collect or restore them.
 
 ## Development prerequisites
 
