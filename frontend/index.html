@@ -419,6 +419,7 @@
         <span>Файлы будут восстановлены в пути из манифеста. Базы MySQL/MariaDB и PostgreSQL с целевыми именами будут удалены и созданы заново.</span>
         <span>Системные компоненты применяются от root. Docker и Open Go Panel могут быть перезапущены; SSH, Firewall, Caddy и Nginx автоматически не перезапускаются.</span>
         <span>Перед восстановлением сделайте резервную копию целевого сервера. Для переноса на новый VPS предварительно установите необходимые службы и версии СУБД.</span>
+        <span x-show="restoreServerId && restoreServerId === restoreManifest?.serverId">Выбран исходный сервер. Восстановление может откатить его текущее состояние.</span>
       </div>
 
       <div class="restore-items" x-show="restoreManifest">
