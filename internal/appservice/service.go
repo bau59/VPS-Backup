@@ -622,6 +622,9 @@ func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) 
 			if item.RestoreDatabaseName == "" {
 				item.RestoreDatabaseName = item.DatabaseName
 			}
+			if item.DatabaseName == "*" && item.RestoreDatabaseName != "*" {
+				return nil, fmt.Errorf("backup item %d must preserve source database names when backing up all databases", i+1)
+			}
 			if strings.ContainsAny(item.DatabaseName+item.RestoreDatabaseName, "\x00\r\n") {
 				return nil, fmt.Errorf("backup item %d database names contain invalid characters", i+1)
 			}
