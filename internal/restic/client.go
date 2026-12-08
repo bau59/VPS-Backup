@@ -122,6 +122,59 @@ func (c *Client) Check(ctx context.Context) error {
 	return err
 }
 
+func (c *Client) Dump(ctx context.Context, snapshotID, filename string) ([]byte, error) {
+	var output limitedBuffer
+	if err := c.DumpTo(ctx, snapshotID, filename, &output); err != nil {
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
+
+func (c *Client) DumpTo(ctx context.Context, snapshotID, filename string, destination io.Writer) error {
+	if !validSnapshotID(snapshotID) {
+		return fmt.Errorf("invalid Restic snapshot ID")
+	}
+	if !validRepositoryFilename(filename) {
+		return fmt.Errorf("invalid Restic snapshot filename")
+	}
+	if destination == nil {
+		return fmt.Errorf("Restic dump destination is required")
+	}
+
+	cmd := c.command(ctx, "dump", snapshotID, filepath.ToSlash(filename))
+	var stderr limitedBuffer
+	cmd.Stdout = destination
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return commandError("dump "+filename, err, stderr.String())
+	}
+	return nil
+}
+
+func validSnapshotID(value string) bool {
+	if len(value) < 8 || len(value) > 64 {
+		return false
+	}
+	for _, char := range value {
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func validRepositoryFilename(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" || filepath.IsAbs(value) || strings.ContainsAny(value, string([]byte{0, 10, 13})) {
+		return false
+	}
+	clean := filepath.Clean(value)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
+}
+
 func (c *Client) BackupStream(
 	ctx context.Context,
 	filename string,
