@@ -447,6 +447,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 			}
 			hasPostgreSQL := false
 			hasMySQL := false
+			mysqlEngine := ""
 			for _, database := range databases {
 				command, err := backup.BuildDatabaseDumpCommand(database.engine, database.name)
 				if err != nil {
@@ -459,6 +460,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 				}
 				if database.engine == model.DatabaseEngineMySQL || database.engine == model.DatabaseEngineMariaDB {
 					hasMySQL = true
+					mysqlEngine = database.engine
 				}
 				encodedName := base64.RawURLEncoding.EncodeToString([]byte(database.name))
 				restoreDatabaseName := database.name
@@ -496,7 +498,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					command:             backup.BuildMySQLGlobalsCommand(),
 					databaseName:        "mysql-global-users",
 					restoreDatabaseName: "mysql-global-users",
-					engine:              databases[0].engine,
+					engine:              mysqlEngine,
 				})
 			}
 		default:
