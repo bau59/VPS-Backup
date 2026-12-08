@@ -506,6 +506,18 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	if !storageInfo.IsDir() {
 		return model.Profile{}, fmt.Errorf("backup storage path is not a directory")
 	}
+	for _, existing := range s.store.Snapshot().Profiles {
+		if existing.ID == input.ID || strings.TrimSpace(existing.StoragePath) == "" {
+			continue
+		}
+		if sameStoragePath(existing.StoragePath, absoluteStoragePath) {
+			return model.Profile{}, fmt.Errorf("backup storage directory is already assigned to profile %q", existing.Name)
+		}
+		existingInfo, statErr := os.Stat(existing.StoragePath)
+		if statErr == nil && os.SameFile(storageInfo, existingInfo) {
+			return model.Profile{}, fmt.Errorf("backup storage directory is already assigned to profile %q", existing.Name)
+		}
+	}
 	input.StoragePath = filepath.Clean(absoluteStoragePath)
 
 	paths := make([]string, 0, len(input.IncludePaths))
@@ -570,6 +582,15 @@ func (s *AppService) DeleteProfile(id string) error {
 		return fmt.Errorf("profile was deleted, but its saved Restic password could not be removed: %w", err)
 	}
 	return nil
+}
+
+func sameStoragePath(left, right string) bool {
+	left = filepath.Clean(left)
+	right = filepath.Clean(right)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
 }
 
 func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) {
