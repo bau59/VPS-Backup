@@ -161,15 +161,17 @@ func (c *Client) BackupStream(
 	}
 
 	streamErr := stream(stdin)
-	closeErr := stdin.Close()
 	if streamErr != nil {
 		_ = cmd.Process.Kill()
+		_ = stdin.Close()
 		_ = cmd.Wait()
 		if message := strings.TrimSpace(stderr.String()); message != "" {
 			return Snapshot{}, fmt.Errorf("read remote backup source: %w; Restic: %s", streamErr, message)
 		}
 		return Snapshot{}, fmt.Errorf("read remote backup source: %w", streamErr)
 	}
+
+	closeErr := stdin.Close()
 	if closeErr != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
