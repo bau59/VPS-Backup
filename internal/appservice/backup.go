@@ -364,6 +364,7 @@ func (s *AppService) CancelBackup() {
 
 func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile model.Profile) ([]backupTask, error) {
 	tasks := make([]backupTask, 0)
+	postgresGlobalsAdded := false
 	for _, item := range profile.Items {
 		switch item.Type {
 		case model.BackupItemFiles:
@@ -409,7 +410,8 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					engine:              database.engine,
 				})
 			}
-			if hasPostgreSQL {
+			if hasPostgreSQL && !postgresGlobalsAdded {
+				postgresGlobalsAdded = true
 				tasks = append(tasks, backupTask{
 					item:                item,
 					kind:                "database-globals",
