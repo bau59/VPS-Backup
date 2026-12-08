@@ -31,6 +31,18 @@ Alpine.data("app", () => ({
   deleteConfirmation: null,
   deleteBusy: false,
   deleteError: "",
+  backupModalOpen: false,
+  backupForm: {},
+  backupPassword: "",
+  backupRepositoryStatus: null,
+  backupBusy: false,
+  backupError: "",
+  backupResult: null,
+  historyModalOpen: false,
+  historyBusy: false,
+  historyError: "",
+  historyProfileName: "",
+  historySnapshots: [],
 
   async init() {
     try {
@@ -318,6 +330,93 @@ Alpine.data("app", () => ({
     } catch (error) {
       this.formError = this.errorMessage(error);
     }
+  },
+
+  async openBackup(profile) {
+    this.backupForm = {
+      profileId: profile.id,
+      profileName: profile.name,
+      serverId: this.servers[0]?.id || ""
+    };
+    this.backupPassword = "";
+    this.backupRepositoryStatus = null;
+    this.backupResult = null;
+    this.backupError = "";
+    this.backupModalOpen = true;
+    await this.loadBackupRepositoryStatus();
+  },
+
+  async loadBackupRepositoryStatus() {
+    if (!this.backupForm.profileId) return;
+    try {
+      this.backupRepositoryStatus = await AppService.GetProfileRepositoryStatus(this.backupForm.profileId);
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+    }
+  },
+
+  async runBackup() {
+    this.backupError = "";
+    this.backupResult = null;
+    if (!this.backupForm.serverId) {
+      this.backupError = "Выберите сервер для выполнения плана.";
+      return;
+    }
+
+    this.backupBusy = true;
+    try {
+      if (!this.backupRepositoryStatus?.unlocked) {
+        if (!this.backupPassword) {
+          throw new Error("Введите пароль Restic для создания или разблокировки хранилища.");
+        }
+        this.backupRepositoryStatus = await AppService.InitializeProfileRepository(
+          this.backupForm.profileId,
+          this.backupPassword
+        );
+        this.backupPassword = "";
+      }
+
+      this.backupResult = await AppService.RunBackup(
+        this.backupForm.serverId,
+        this.backupForm.profileId
+      );
+      await this.loadBackupRepositoryStatus();
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+      await this.loadBackupRepositoryStatus();
+    } finally {
+      this.backupBusy = false;
+    }
+  },
+
+  async cancelBackup() {
+    if (!this.backupBusy) return;
+    try {
+      await AppService.CancelBackup();
+    } catch (error) {
+      this.backupError = this.errorMessage(error);
+    }
+  },
+
+  async openBackupHistory(profile) {
+    this.historyProfileName = profile.name;
+    this.historySnapshots = [];
+    this.historyError = "";
+    this.historyBusy = true;
+    this.historyModalOpen = true;
+    try {
+      this.historySnapshots = await AppService.GetProfileBackupHistory(profile.id) || [];
+    } catch (error) {
+      this.historyError = this.errorMessage(error);
+    } finally {
+      this.historyBusy = false;
+    }
+  },
+
+  formatDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
   },
 
   deleteProfile(profile) {
