@@ -2,6 +2,7 @@ package restic
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +13,7 @@ func TestParseBackupSnapshot(t *testing.T) {
 	output := strings.Join([]string{
 		`{"message_type":"status","percent_done":0.5}`,
 		`{"message_type":"summary","snapshot_id":"0123456789abcdef"}`,
-	}, "
-")
+	}, string(rune(10)))
 	snapshot, err := parseBackupSnapshot([]byte(output))
 	if err != nil {
 		t.Fatal(err)
