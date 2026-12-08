@@ -4,13 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
+  <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
   <title>VPS Backup</title>
 </head>
 <body>
 <div id="app" x-data="app" x-init="init()" x-cloak>
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark">VB</div>
+      <div class="brand-mark"><img src="/app-icon.svg" alt=""></div>
       <div><strong>VPS Backup</strong><small>Desktop client</small></div>
     </div>
     <div class="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
@@ -41,8 +42,8 @@
 
     <div class="content">
       <div class="notice">
-        <strong>Начальная версия</strong>
-        <span>SSH-подключения, проверка отпечатка host key, просмотр каталогов по SFTP и профили путей. Restic backup/restore будет подключён следующим этапом.</span>
+        <strong>Планы резервирования</strong>
+        <span>Профили задают типы данных, каталоги и исключения. Они не привязаны к конкретному серверу. Выполнение резервного копирования и восстановление подключим следующим этапом.</span>
       </div>
 
       <section x-show="view==='servers'">
@@ -74,7 +75,7 @@
       </section>
 
       <section x-show="view==='profiles'">
-        <div class="section-title"><div><h2>Профили резервирования</h2><p>Наборы каталогов и правил исключения</p></div><span x-text="profiles.length + ' профилей'"></span></div>
+        <div class="section-title"><div><h2>Профили резервирования</h2><p>Наборы данных и путей, применимые к любому серверу</p></div><span x-text="profiles.length + ' профилей'"></span></div>
         <div class="empty" x-show="profiles.length===0 && !loading">
           <div class="empty-mark">▱</div><h3>Профили ещё не созданы</h3>
           <p>Создайте профиль и добавьте каталоги вручную или через SFTP-браузер.</p>
@@ -87,6 +88,12 @@
                 <div class="profile-mark">▱</div>
                 <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="profile.description || 'Без описания'"></p></div>
                 <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
+              </div>
+              <div class="profile-targets">
+                <strong>Состав резервирования</strong>
+                <div class="target-tags">
+                  <template x-for="targetID in (profile.targets || ['files'])" :key="targetID"><span class="tag" x-text="profileTargetLabel(targetID)"></span></template>
+                </div>
               </div>
               <div class="profile-paths">
                 <strong>Включённые каталоги</strong>
@@ -157,14 +164,34 @@
 
   <!-- Profile form -->
   <div class="overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="profileFormOpen=false">
-    <section class="modal" @click.outside="profileFormOpen=false">
+    <section class="modal modal-wide" @click.outside="profileFormOpen=false">
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button class="icon-button" @click="profileFormOpen=false">×</button></div>
       <form @submit.prevent="saveProfile()">
-        <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Full server" required></label>
+        <div class="form-grid">
+          <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Production full backup" required></label>
+          <label class="field"><span>Шаблон</span>
+            <select x-model="profileForm.preset" @change="applyProfilePreset()">
+              <template x-for="preset in profileOptions.presets" :key="preset.id"><option :value="preset.id" x-text="preset.name"></option></template>
+            </select>
+          </label>
+        </div>
         <label class="field"><span>Описание</span><input x-model="profileForm.description" placeholder="Что входит в профиль"></label>
-        <label class="field"><span>Каталоги, по одному на строку</span><textarea rows="5" x-model="profilePathsText" placeholder="/etc&#10;/home&#10;/var/www"></textarea></label>
-        <label class="field"><span>Исключения, по одному на строку</span><textarea rows="4" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
-        <p class="form-hint">Пути должны быть абсолютными путями Linux. Каталоги можно добавлять через SFTP-браузер.</p>
+
+        <div class="field field-full">
+          <span>Что резервировать</span>
+          <div class="target-grid">
+            <template x-for="target in profileOptions.targets" :key="target.id">
+              <label class="target-option" :class="{selected: (profileForm.targets || []).includes(target.id)}">
+                <input type="checkbox" :value="target.id" x-model="profileForm.targets">
+                <span class="target-copy"><strong x-text="target.name"></strong><small x-text="target.description"></small></span>
+              </label>
+            </template>
+          </div>
+        </div>
+
+        <label class="field"><span>Дополнительные каталоги, по одному на строку</span><textarea rows="4" x-model="profilePathsText" placeholder="/etc/my-app&#10;/home/deploy/apps&#10;/srv/data"></textarea></label>
+        <label class="field"><span>Исключения, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
+        <p class="form-hint">Пути должны быть абсолютными путями Linux. Каталоги можно добавлять через SFTP-браузер. Профиль хранит план резервирования и может использоваться на разных серверах; сам запуск бэкапа будет подключён следующим этапом.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
       </form>
