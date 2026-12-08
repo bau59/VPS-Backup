@@ -53,14 +53,18 @@ func (s *AppService) GetProfiles() ([]model.Profile, error) {
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
-		if len(profiles[i].Targets) == 0 {
-			profiles[i].Targets = []string{model.BackupTargetFiles}
-		}
 		if profiles[i].Items == nil {
 			profiles[i].Items = legacyBackupItems(profiles[i])
 		}
 		if profiles[i].Items == nil {
 			profiles[i].Items = []model.BackupItem{}
+		}
+		if len(profiles[i].Targets) == 0 {
+			if len(profiles[i].Items) > 0 {
+				profiles[i].Targets = backupTargets(profiles[i].Items)
+			} else {
+				profiles[i].Targets = []string{model.BackupTargetFiles}
+			}
 		}
 		if profiles[i].IncludePaths == nil {
 			profiles[i].IncludePaths = []string{}
