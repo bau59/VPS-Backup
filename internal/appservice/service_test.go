@@ -1,6 +1,7 @@
 package appservice
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -32,6 +33,7 @@ func TestValidateServerInput(t *testing.T) {
 }
 
 func TestSaveProfileNormalizesPaths(t *testing.T) {
+	storageDir := t.TempDir()
 	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +43,7 @@ func TestSaveProfileNormalizesPaths(t *testing.T) {
 	profile, err := service.SaveProfile(model.Profile{
 		Name:            "production",
 		Preset:          model.ProfilePresetFullVPS,
+		StoragePath:     storageDir,
 		Targets:         []string{model.BackupTargetFiles, model.BackupTargetDatabases, model.BackupTargetFiles},
 		IncludePaths:    []string{"/etc/", "/home", "/etc"},
 		ExcludePatterns: []string{" *.log ", "", "cache/"},
@@ -64,6 +67,9 @@ func TestSaveProfileNormalizesPaths(t *testing.T) {
 	if profile.Preset != model.ProfilePresetFullVPS {
 		t.Fatalf("Preset = %q, want %q", profile.Preset, model.ProfilePresetFullVPS)
 	}
+	if profile.StoragePath != storageDir {
+		t.Fatalf("StoragePath = %q, want %q", profile.StoragePath, storageDir)
+	}
 }
 
 func TestSaveProfileRejectsRelativePaths(t *testing.T) {
@@ -76,6 +82,7 @@ func TestSaveProfileRejectsRelativePaths(t *testing.T) {
 	_, err = service.SaveProfile(model.Profile{
 		Name:         "invalid",
 		Targets:      []string{model.BackupTargetFiles},
+		StoragePath:  t.TempDir(),
 		IncludePaths: []string{"relative/path"},
 	})
 	if err == nil {
@@ -83,6 +90,44 @@ func TestSaveProfileRejectsRelativePaths(t *testing.T) {
 	}
 }
 
+
+func TestSaveProfileRequiresStorageDirectory(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	_, err = service.SaveProfile(model.Profile{
+		Name:    "missing-storage",
+		Targets: []string{model.BackupTargetFiles},
+	})
+	if err == nil {
+		t.Fatal("expected missing storage directory validation error")
+	}
+}
+
+func TestSaveProfileRejectsNonDirectoryStoragePath(t *testing.T) {
+	root := t.TempDir()
+	filePath := filepath.Join(root, "not-a-directory")
+	if err := os.WriteFile(filePath, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.OpenAt(filepath.Join(root, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	_, err = service.SaveProfile(model.Profile{
+		Name:        "invalid-storage",
+		Targets:     []string{model.BackupTargetFiles},
+		StoragePath: filePath,
+	})
+	if err == nil {
+		t.Fatal("expected non-directory storage path validation error")
+	}
+}
 
 func TestSaveProfileRejectsUnknownTarget(t *testing.T) {
 	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
