@@ -510,8 +510,8 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 		if existing.ID == input.ID || strings.TrimSpace(existing.StoragePath) == "" {
 			continue
 		}
-		if sameStoragePath(existing.StoragePath, absoluteStoragePath) {
-			return model.Profile{}, fmt.Errorf("backup storage directory is already assigned to profile %q", existing.Name)
+		if storagePathsOverlap(existing.StoragePath, absoluteStoragePath) {
+			return model.Profile{}, fmt.Errorf("backup storage directory overlaps the directory assigned to profile %q", existing.Name)
 		}
 		existingInfo, statErr := os.Stat(existing.StoragePath)
 		if statErr == nil && os.SameFile(storageInfo, existingInfo) {
@@ -591,6 +591,25 @@ func sameStoragePath(left, right string) bool {
 		return strings.EqualFold(left, right)
 	}
 	return left == right
+}
+
+func storagePathsOverlap(left, right string) bool {
+	if sameStoragePath(left, right) {
+		return true
+	}
+	left = filepath.Clean(left)
+	right = filepath.Clean(right)
+	within := func(parent, child string) bool {
+		relative, err := filepath.Rel(parent, child)
+		if err != nil {
+			return false
+		}
+		if runtime.GOOS == "windows" {
+			relative = strings.ToLower(relative)
+		}
+		return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator)))
+	}
+	return within(left, right) || within(right, left)
 }
 
 func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) {
