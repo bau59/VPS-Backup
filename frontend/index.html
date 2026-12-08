@@ -90,19 +90,17 @@
                 <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
               </div>
               <div class="profile-targets">
-                <strong>Состав резервирования</strong>
+                <strong>Элементы резервирования</strong>
                 <div class="target-tags">
-                  <template x-for="targetID in (profile.targets || ['files'])" :key="targetID"><span class="tag" x-text="profileTargetLabel(targetID)"></span></template>
+                  <template x-for="(item, index) in (profile.items || [])" :key="item.id || index">
+                    <span class="tag" x-text="backupItemTypeLabel(item.type) + ': ' + backupItemSummary(item)"></span>
+                  </template>
+                  <span class="muted" x-show="!profile.items || profile.items.length===0">Элементы не настроены</span>
                 </div>
               </div>
               <div class="profile-paths">
                 <strong>Папка хранения на этом компьютере</strong>
                 <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
-              </div>
-              <div class="profile-paths">
-                <strong>Включённые каталоги</strong>
-                <template x-for="folder in profile.includePaths" :key="folder"><code x-text="folder"></code></template>
-                <span class="muted" x-show="!profile.includePaths || profile.includePaths.length===0">Каталоги не выбраны</span>
               </div>
               <div class="card-actions">
                 <span class="muted" x-text="(profile.excludePatterns || []).length + ' исключений'"></span>
@@ -189,20 +187,68 @@
         </label>
 
         <div class="field field-full">
-          <span>Что резервировать</span>
-          <div class="target-grid">
-            <template x-for="target in profileOptions.targets" :key="target.id">
-              <label class="target-option" :class="{selected: (profileForm.targets || []).includes(target.id)}">
-                <input type="checkbox" :value="target.id" x-model="profileForm.targets">
-                <span class="target-copy"><strong x-text="target.name"></strong><small x-text="target.description"></small></span>
-              </label>
+          <span>Элементы резервирования и назначения восстановления</span>
+          <div class="backup-item-actions">
+            <button type="button" class="button button-secondary" @click="addBackupItem('files')">+ Файлы</button>
+            <button type="button" class="button button-secondary" @click="addBackupItem('database')">+ База данных</button>
+            <button type="button" class="button button-secondary" @click="addBackupItem('system')">+ Компонент сервера</button>
+          </div>
+          <div class="backup-items">
+            <template x-for="(item, index) in (profileForm.items || [])" :key="item.id || index">
+              <article class="backup-item">
+                <div class="backup-item-head">
+                  <div><strong x-text="backupItemTypeLabel(item.type)"></strong><small x-text="item.name || 'Новый элемент'"></small></div>
+                  <button type="button" class="icon-button" title="Удалить элемент" @click="removeBackupItem(index)">×</button>
+                </div>
+                <label class="field"><span>Название элемента</span><input x-model.trim="item.name" placeholder="Например, сайт или production"></label>
+                <template x-if="item.type === 'files'">
+                  <div class="form-grid">
+                    <label class="field"><span>Исходная папка на сервере</span><input x-model.trim="item.sourcePath" placeholder="/home/site/apps/site" required></label>
+                    <label class="field"><span>Папка при восстановлении</span><input x-model.trim="item.restorePath" placeholder="/home/site/apps/site" required></label>
+                  </div>
+                </template>
+                <template x-if="item.type === 'database'">
+                  <div class="form-grid">
+                    <label class="field"><span>СУБД</span>
+                      <select x-model="item.databaseEngine">
+                        <option value="auto">Определить автоматически</option>
+                        <option value="mysql">MySQL</option>
+                        <option value="mariadb">MariaDB</option>
+                        <option value="postgresql">PostgreSQL</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>База на сервере</span><input x-model.trim="item.databaseName" placeholder="site_db или * для всех" required></label>
+                    <label class="field field-full"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" placeholder="Оставьте исходное имя или укажите новое" required></label>
+                  </div>
+                </template>
+                <template x-if="item.type === 'system'">
+                  <label class="field"><span>Компонент</span>
+                    <select x-model="item.systemComponent">
+                      <option value="open_go_panel">Open Go Panel и его состояние</option>
+                      <option value="applications">Приложения и проекты</option>
+                      <option value="server_files">Файловая система сервера</option>
+                      <option value="caddy">Caddy и сертификаты</option>
+                      <option value="nginx">Nginx</option>
+                      <option value="users">Пользователи и группы</option>
+                      <option value="system">Системные настройки</option>
+                      <option value="systemd">Systemd и службы</option>
+                      <option value="cron">Cron</option>
+                      <option value="docker">Docker и volumes</option>
+                      <option value="ssh">SSH</option>
+                      <option value="firewall">Firewall</option>
+                    </select>
+                  </label>
+                </template>
+              </article>
             </template>
+            <div class="backup-items-empty" x-show="!profileForm.items || profileForm.items.length===0">
+              Добавьте хотя бы один источник. Для файлов укажите исходную и целевую папки, для БД — исходное и целевое имя.
+            </div>
           </div>
         </div>
 
-        <label class="field"><span>Дополнительные каталоги, по одному на строку</span><textarea rows="4" x-model="profilePathsText" placeholder="/etc/my-app&#10;/home/deploy/apps&#10;/srv/data"></textarea></label>
-        <label class="field"><span>Исключения, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
-        <p class="form-hint">Папка хранения выбирается на этом компьютере отдельно для каждого профиля. В неё будет записываться локальный репозиторий резервных копий. Пути в списке каталогов относятся к удалённому Linux-серверу.</p>
+        <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
+        <p class="form-hint">Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
       </form>
