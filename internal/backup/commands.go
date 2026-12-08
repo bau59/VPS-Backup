@@ -58,6 +58,15 @@ func BuildTarCommand(sourcePath string, excludes []string) (string, error) {
 		directoryCommand + "; else " + fileCommand + "; fi", nil
 }
 
+func BuildSourceTypeCommand(sourcePath string) (string, error) {
+	sourcePath = path.Clean(strings.TrimSpace(sourcePath))
+	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, "\x00\r\n") {
+		return "", fmt.Errorf("source path must be absolute")
+	}
+	return "if [ -d " + shellQuote(sourcePath) + " ] && [ ! -L " + shellQuote(sourcePath) + " ]; then printf 'directory\\n'; " +
+		"else printf 'file\\n'; fi", nil
+}
+
 func BuildDatabaseListCommand(engine string) (string, error) {
 	switch engine {
 	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
