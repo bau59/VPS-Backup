@@ -9,9 +9,9 @@ tasks:
     summary: Builds the desktop application for the current platform
     cmds:
       - task: frontend:install
+      - task: generate:icons
       - task: generate:bindings
       - task: frontend:build
-      - task: generate:icons
       - task: generate:windows:syso
       - task: build:binary
 

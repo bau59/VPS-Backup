@@ -32,7 +32,7 @@ The initial scaffold includes:
 - Reusable, server-independent backup profiles with presets for full VPS, Open Go Panel, web projects, databases and custom files.
 - Backup target selection for applications, databases, users, system configuration, Docker, Caddy/Nginx, Open Go Panel and arbitrary paths.
 - Include paths and exclude patterns in reusable backup profiles.
-- Native Windows and macOS application icons generated from one source artwork.
+- Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
 Profiles currently store a backup plan only. The Restic backup and restore workflows are not implemented yet.
