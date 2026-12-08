@@ -1,5 +1,9 @@
 /bin/*
 !/bin/.gitkeep
+/build/appicon.png
+/build/darwin/icons.icns
+/build/windows/icon.ico
+*.syso
 /frontend/node_modules/
 /frontend/dist/*
 !/frontend/dist/.gitkeep
