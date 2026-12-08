@@ -3,6 +3,7 @@ package appservice
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path"
@@ -26,12 +27,13 @@ var (
 )
 
 type backupTask struct {
-	item         model.BackupItem
-	kind         string
-	filename     string
-	command      string
-	databaseName string
-	engine       string
+	item                model.BackupItem
+	kind                string
+	filename            string
+	command             string
+	databaseName        string
+	restoreDatabaseName string
+	engine              string
 }
 
 type resolvedDatabase struct {
@@ -151,7 +153,7 @@ func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSn
 	result := make([]model.BackupSnapshot, 0)
 	profileTag := "profile:" + profile.ID
 	for _, snapshot := range snapshots {
-		if !containsTag(snapshot.Tags, profileTag) {
+		if !containsTag(snapshot.Tags, profileTag) || !containsTag(snapshot.Tags, "kind:manifest") {
 			continue
 		}
 		result = append(result, model.BackupSnapshot{
@@ -248,6 +250,16 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if len(tasks) == 0 {
 		return result, fmt.Errorf("profile %q has no executable backup items", profile.Name)
 	}
+	manifest := model.BackupManifest{
+		Version:     1,
+		RunID:       result.RunID,
+		ProfileID:   profile.ID,
+		ProfileName: profile.Name,
+		ServerID:    server.ID,
+		ServerName:  server.Name,
+		StartedAt:   result.StartedAt,
+		Items:       []model.BackupManifestItem{},
+	}
 	result.TotalItems = len(tasks)
 
 	for _, task := range tasks {
@@ -283,8 +295,43 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		}
 		result.Items = append(result.Items, itemResult)
 		result.CompletedItems++
+		manifest.Items = append(manifest.Items, model.BackupManifestItem{
+			ItemID:              task.item.ID,
+			Name:                task.item.Name,
+			Type:                task.item.Type,
+			Kind:                task.kind,
+			SourcePath:          task.item.SourcePath,
+			RestorePath:         task.item.RestorePath,
+			DatabaseEngine:      task.engine,
+			DatabaseName:        task.databaseName,
+			RestoreDatabaseName: task.restoreDatabaseName,
+			SnapshotID:          snapshot.ID,
+		})
 	}
 	result.CompletedAt = time.Now().UTC()
+	manifest.CompletedAt = result.CompletedAt
+	manifestData, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return result, fmt.Errorf("encode backup manifest: %w", err)
+	}
+	manifestSnapshot, err := resticClient.BackupStream(
+		ctx,
+		"metadata/backup-manifest.json",
+		[]string{
+			"profile:" + profile.ID,
+			"server:" + server.ID,
+			"run:" + result.RunID,
+			"kind:manifest",
+		},
+		func(destination io.Writer) error {
+			_, err := destination.Write(manifestData)
+			return err
+		},
+	)
+	if err != nil {
+		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
+	}
+	result.ManifestSnapshotID = manifestSnapshot.ID
 	return result, nil
 }
 
@@ -330,23 +377,29 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					hasPostgreSQL = true
 				}
 				encodedName := base64.RawURLEncoding.EncodeToString([]byte(database.name))
+				restoreDatabaseName := database.name
+				if item.RestoreDatabaseName != "" && item.RestoreDatabaseName != "*" {
+					restoreDatabaseName = item.RestoreDatabaseName
+				}
 				tasks = append(tasks, backupTask{
-					item:         item,
-					kind:         "database",
-					filename:     path.Join("items", item.ID, "database-"+encodedName+extension),
-					command:      command,
-					databaseName: database.name,
-					engine:       database.engine,
+					item:                item,
+					kind:                "database",
+					filename:            path.Join("items", item.ID, "database-"+encodedName+extension),
+					command:             command,
+					databaseName:        database.name,
+					restoreDatabaseName: restoreDatabaseName,
+					engine:              database.engine,
 				})
 			}
 			if hasPostgreSQL {
 				tasks = append(tasks, backupTask{
-					item:     item,
-					kind:     "database-globals",
-					filename: path.Join("items", item.ID, "postgres-globals.sql"),
-					command:  backup.BuildPostgreSQLGlobalsCommand(),
-					databaseName: "postgres-global-roles",
-					engine: model.DatabaseEnginePostgreSQL,
+					item:                item,
+					kind:                "database-globals",
+					filename:            path.Join("items", item.ID, "postgres-globals.sql"),
+					command:             backup.BuildPostgreSQLGlobalsCommand(),
+					databaseName:        "postgres-global-roles",
+					restoreDatabaseName: "postgres-global-roles",
+					engine:              model.DatabaseEnginePostgreSQL,
 				})
 			}
 		}
