@@ -87,6 +87,15 @@ Alpine.data("app", () => ({
     }
   },
 
+  async selectBackupDirectory() {
+    try {
+      const directory = await AppService.SelectBackupDirectory();
+      if (directory) this.profileForm.storagePath = directory;
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    }
+  },
+
   async testServer() {
     this.connectionBusy = true;
     this.formError = "";
@@ -185,7 +194,8 @@ Alpine.data("app", () => ({
       preset: preset?.id || "custom",
       targets: [...(preset?.targets || ["files"])],
       includePaths: [],
-      excludePatterns: []
+      excludePatterns: [],
+      storagePath: ""
     };
     this.profilePathsText = "";
     this.profileExcludesText = "";
@@ -209,7 +219,8 @@ Alpine.data("app", () => ({
     this.profileForm = {
       ...profile,
       preset: profile.preset || "custom",
-      targets: [...(profile.targets || ["files"])]
+      targets: [...(profile.targets || ["files"])],
+      storagePath: profile.storagePath || ""
     };
     this.profilePathsText = (profile.includePaths || []).join("\n");
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
@@ -222,6 +233,10 @@ Alpine.data("app", () => ({
     const targets = this.profileForm.targets || [];
     if (targets.length === 0) {
       this.formError = "Выберите хотя бы один раздел резервирования.";
+      return;
+    }
+    if (!this.profileForm.storagePath?.trim()) {
+      this.formError = "Выберите папку хранения резервных копий на этом компьютере.";
       return;
     }
     const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
