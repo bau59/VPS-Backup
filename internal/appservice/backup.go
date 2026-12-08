@@ -324,6 +324,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	manifestSnapshot, err := resticClient.BackupStream(
 		ctx,
 		"metadata/backup-manifest.json",
+		server.Name,
 		[]string{
 			"profile:" + profile.ID,
 			"server:" + server.ID,
