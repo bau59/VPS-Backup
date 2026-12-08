@@ -168,11 +168,13 @@ func validRepositoryFilename(value string) bool {
 	if value == "" || filepath.IsAbs(value) || strings.ContainsAny(value, string([]byte{0, 10, 13})) {
 		return false
 	}
-	clean := filepath.Clean(value)
-	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return false
+	for _, segment := range strings.Split(strings.ReplaceAll(value, "\\", "/"), "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
 	}
-	return true
+	clean := filepath.Clean(value)
+	return clean != "." && clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator))
 }
 
 func (c *Client) BackupStream(
