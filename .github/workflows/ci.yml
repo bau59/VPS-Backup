@@ -64,11 +64,11 @@ jobs:
         shell: bash
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
-      - name: Resolve Go dependencies
-        run: go mod tidy
-
       - name: Generate application icon source
         run: go run ./scripts/generate-icon.go
+
+      - name: Resolve Go dependencies
+        run: go mod tidy
 
       - name: Test
         run: go test ./...
