@@ -70,7 +70,7 @@ func BuildDatabaseListCommand(engine string) (string, error) {
 	case model.DatabaseEnginePostgreSQL:
 		query := "SELECT datname FROM pg_database WHERE datistemplate = false AND datallowconn = true ORDER BY datname"
 		command := "psql -X -A -t -q -c " + shellQuote(query)
-		return postgresUserCommand(command, true), nil
+		return postgresUserCommand(command, "psql", true), nil
 
 	default:
 		return "", fmt.Errorf("unsupported database engine %q", engine)
@@ -102,7 +102,7 @@ func BuildDatabaseDumpCommand(engine, databaseName string) (string, error) {
 
 	case model.DatabaseEnginePostgreSQL:
 		command := "pg_dump --format=custom --no-owner --no-acl --dbname=" + shellQuote(databaseName)
-		return postgresUserCommand(command, false), nil
+		return postgresUserCommand(command, "pg_dump", false), nil
 
 	default:
 		return "", fmt.Errorf("unsupported database engine %q", engine)
@@ -110,7 +110,7 @@ func BuildDatabaseDumpCommand(engine, databaseName string) (string, error) {
 }
 
 func BuildPostgreSQLGlobalsCommand() string {
-	return postgresUserCommand("pg_dumpall --globals-only", false)
+	return postgresUserCommand("pg_dumpall --globals-only", "pg_dumpall", false)
 }
 
 func ParseDatabaseList(output string) ([]string, bool) {
@@ -134,11 +134,11 @@ func ParseDatabaseList(output string) ([]string, bool) {
 	return result, true
 }
 
-func postgresUserCommand(command string, optionalClient bool) string {
+func postgresUserCommand(command, requiredBinary string, optionalClient bool) string {
 	if optionalClient {
-		command = "if ! command -v psql >/dev/null 2>&1; then printf '" + noDatabaseClient + "\\n'; exit 0; fi; " + command
+		command = "if ! command -v " + requiredBinary + " >/dev/null 2>&1; then printf '" + noDatabaseClient + "\\n'; exit 0; fi; " + command
 	} else {
-		command = "if ! command -v pg_dumpall >/dev/null 2>&1; then echo 'pg_dumpall is required' >&2; exit 127; fi; " + command
+		command = "if ! command -v " + requiredBinary + " >/dev/null 2>&1; then echo '" + requiredBinary + " is required' >&2; exit 127; fi; " + command
 	}
 	return "if [ \"$(id -u)\" -eq 0 ] && id postgres >/dev/null 2>&1; then " +
 		"if command -v runuser >/dev/null 2>&1; then runuser -u postgres -- sh -c " + shellQuote(command) + "; " +
