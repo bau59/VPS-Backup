@@ -217,6 +217,8 @@ type BackupManifestItem struct {
 	Kind                string `json:"kind"`
 	SourcePath          string `json:"sourcePath,omitempty"`
 	RestorePath         string `json:"restorePath,omitempty"`
+	Filename            string `json:"filename,omitempty"`
+	SourceIsDir         bool   `json:"sourceIsDir,omitempty"`
 	SystemComponent     string `json:"systemComponent,omitempty"`
 	DatabaseEngine      string `json:"databaseEngine,omitempty"`
 	DatabaseName        string `json:"databaseName,omitempty"`
