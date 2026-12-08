@@ -38,6 +38,17 @@ func TestValidateBackupManifest(t *testing.T) {
 				SnapshotID: strings.Repeat("b", 64),
 			},
 			{
+				ItemID: "db-1",
+				Name: "MySQL users and grants",
+				Type: model.BackupItemDatabase,
+				Kind: "database-globals",
+				Filename: "items/db-1/mysql-global-users.sql",
+				DatabaseEngine: model.DatabaseEngineMySQL,
+				DatabaseName: "mysql-global-users",
+				RestoreDatabaseName: "mysql-global-users",
+				SnapshotID: strings.Repeat("d", 64),
+			},
+			{
 				ItemID: "system-1",
 				Name: "Caddy",
 				Type: model.BackupItemSystem,
