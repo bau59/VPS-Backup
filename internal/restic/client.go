@@ -167,9 +167,7 @@ func (c *Client) BackupStream(
 
 	streamErr := stream(stdin)
 	if streamErr != nil {
-		_ = cmd.Process.Kill()
-		_ = stdin.Close()
-		_ = cmd.Wait()
+		c.abortBackup(cmd, stdin)
 		if message := strings.TrimSpace(stderr.String()); message != "" {
 			return Snapshot{}, fmt.Errorf("read remote backup source: %w; Restic: %s", streamErr, message)
 		}
@@ -178,8 +176,7 @@ func (c *Client) BackupStream(
 
 	closeErr := stdin.Close()
 	if closeErr != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		c.abortBackup(cmd, stdin)
 		return Snapshot{}, fmt.Errorf("close Restic input: %w", closeErr)
 	}
 
@@ -192,6 +189,16 @@ func (c *Client) BackupStream(
 		return Snapshot{}, err
 	}
 	return snapshot, nil
+}
+
+func (c *Client) abortBackup(cmd *exec.Cmd, stdin io.Closer) {
+	_ = cmd.Process.Kill()
+	_ = stdin.Close()
+	_ = cmd.Wait()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, _ = c.run(ctx, "unlock")
 }
 
 func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
