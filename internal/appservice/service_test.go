@@ -1,6 +1,7 @@
 package appservice
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -411,4 +412,68 @@ func contains(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+func TestPrepareBackupTasksBuildsOpenGoPanelStreams(t *testing.T) {
+	tasks, err := prepareBackupTasks(context.Background(), nil, model.Profile{
+		ExcludePatterns: []string{"*.log"},
+		Items: []model.BackupItem{{
+			ID:              "ogp",
+			Name:            "Open Go Panel",
+			Type:            model.BackupItemSystem,
+			SystemComponent: model.SystemComponentOpenGoPanel,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 2 {
+		t.Fatalf("task count = %d, want 2", len(tasks))
+	}
+	if tasks[0].kind != "system-open-go-panel" || tasks[1].kind != "system-open-go-panel-database" {
+		t.Fatalf("unexpected task kinds: %q, %q", tasks[0].kind, tasks[1].kind)
+	}
+	if tasks[1].sourcePath != "/var/lib/open-go-panel/panel.db" {
+		t.Fatalf("SQLite source path = %q", tasks[1].sourcePath)
+	}
+	if !strings.Contains(tasks[1].command, "c.iterdump()") {
+		t.Fatalf("SQLite task is not a streaming logical dump: %s", tasks[1].command)
+	}
+}
+
+func TestPrepareBackupTasksBuildsSystemComponentStreams(t *testing.T) {
+	components := []string{
+		model.SystemComponentApplications,
+		model.SystemComponentServerFiles,
+		model.SystemComponentCaddy,
+		model.SystemComponentNginx,
+		model.SystemComponentUsers,
+		model.SystemComponentSystem,
+		model.SystemComponentSystemd,
+		model.SystemComponentCron,
+		model.SystemComponentDocker,
+		model.SystemComponentSSH,
+		model.SystemComponentFirewall,
+	}
+	for _, component := range components {
+		t.Run(component, func(t *testing.T) {
+			tasks, err := prepareBackupTasks(context.Background(), nil, model.Profile{
+				Items: []model.BackupItem{{
+					ID:              "component",
+					Name:            component,
+					Type:            model.BackupItemSystem,
+					SystemComponent: component,
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tasks) != 1 {
+				t.Fatalf("task count = %d, want 1", len(tasks))
+			}
+			if tasks[0].item.SystemComponent != component || tasks[0].command == "" {
+				t.Fatalf("unexpected system task: %#v", tasks[0])
+			}
+		})
+	}
 }
