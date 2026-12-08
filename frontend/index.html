@@ -372,12 +372,92 @@
             <div class="target-tags">
               <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
             </div>
+            <div class="history-actions">
+              <button type="button" class="button button-secondary" @click="openRestore(snapshot)">Восстановить</button>
+            </div>
           </article>
         </template>
       </div>
       <p class="form-error" x-show="historyError" x-text="historyError"></p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="historyModalOpen=false">Закрыть</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Restore backup run -->
+  <div class="overlay" x-show="restoreModalOpen" x-transition.opacity @keydown.escape.window="closeRestore()">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">RESTORE FROM RESTIC</div>
+          <h2 id="restore-dialog-title">Восстановление резервной копии</h2>
+          <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
+        </div>
+        <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy">×</button>
+      </div>
+
+      <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение манифеста резервной копии…</div>
+      <div class="form-grid" x-show="restoreManifest">
+        <label class="field field-full">
+          <span>Целевой сервер</span>
+          <select x-model="restoreServerId" :disabled="restoreBusy || restoreResult">
+            <option value="">Выберите сервер</option>
+            <template x-for="server in servers" :key="server.id">
+              <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
+            </template>
+          </select>
+        </label>
+      </div>
+
+      <div class="restore-warning" x-show="restoreManifest">
+        <strong>Внимание: операция перезаписывает данные</strong>
+        <span>Файлы будут восстановлены в пути из манифеста. Базы MySQL/MariaDB и PostgreSQL с целевыми именами будут удалены и созданы заново.</span>
+        <span>Системные компоненты применяются от root. Docker и Open Go Panel могут быть перезапущены; SSH, Firewall, Caddy и Nginx автоматически не перезапускаются.</span>
+        <span>Перед восстановлением сделайте резервную копию целевого сервера. Для переноса на новый VPS предварительно установите необходимые службы и версии СУБД.</span>
+      </div>
+
+      <div class="restore-items" x-show="restoreManifest">
+        <div class="restore-items-head">
+          <strong>Состав запуска</strong>
+          <span x-text="(restoreManifest?.items || []).length + ' элементов'"></span>
+        </div>
+        <template x-for="item in (restoreManifest?.items || [])" :key="item.itemId + ':' + item.kind">
+          <article class="restore-item">
+            <div>
+              <strong x-text="item.name"></strong>
+              <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName + (item.restoreDatabaseName && item.restoreDatabaseName !== item.databaseName ? ' → ' + item.restoreDatabaseName : '') : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
+            </div>
+            <span class="tag" :class="item.skipped ? 'tag-muted' : 'tag-ready'" x-text="item.skipped ? 'Пропущено' : 'Будет восстановлено'"></span>
+          </article>
+        </template>
+      </div>
+
+      <label class="restore-confirm" x-show="restoreManifest && !restoreResult">
+        <input type="checkbox" x-model="restoreConfirmed" :disabled="restoreBusy">
+        <span>Подтверждаю перезапись файлов и баз данных на выбранном целевом сервере.</span>
+      </label>
+
+      <div class="restore-result" x-show="restoreResult">
+        <strong>Восстановление завершено</strong>
+        <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems"></span>
+        <template x-for="item in (restoreResult?.items || [])" :key="item.itemId + ':' + item.snapshotId">
+          <div class="backup-result-item">
+            <span x-text="item.name"></span>
+            <code x-text="item.snapshotId.slice(0, 12)"></code>
+          </div>
+        </template>
+        <div class="backup-result-skipped" x-show="(restoreResult?.skippedItems || []).length">
+          <strong>Пропущено</strong>
+          <template x-for="item in (restoreResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
+        </div>
+      </div>
+
+      <p class="form-error" x-show="restoreError" x-text="restoreError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="closeRestore()" :disabled="restoreBusy">Закрыть</button>
+        <button type="button" class="button button-warning" @click="cancelRestore()" x-show="restoreBusy && restoreManifest">Остановить</button>
+        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConfirmed || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить весь запуск'"></button>
       </div>
     </section>
   </div>
