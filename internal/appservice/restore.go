@@ -1,0 +1,314 @@
+package appservice
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/bau59/vps-backup/internal/backup"
+	"github.com/bau59/vps-backup/internal/model"
+	"github.com/bau59/vps-backup/internal/restic"
+	"github.com/bau59/vps-backup/internal/sshclient"
+)
+
+const backupManifestFilename = "metadata/backup-manifest.json"
+
+var (
+	restoreCancelMu sync.Mutex
+	restoreCancel   context.CancelFunc
+)
+
+func (s *AppService) GetBackupRunManifest(profileID, manifestSnapshotID string) (model.BackupManifest, error) {
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return model.BackupManifest{}, err
+	}
+	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
+	if err != nil {
+		return model.BackupManifest{}, fmt.Errorf("Restic repository password is not available in the system keyring")
+	}
+	client, err := restic.New(profile.StoragePath, password)
+	if err != nil {
+		return model.BackupManifest{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return loadBackupRunManifest(ctx, client, profile, manifestSnapshotID)
+}
+
+func (s *AppService) RestoreBackupRun(serverID, profileID, manifestSnapshotID string) (model.RestoreRunResult, error) {
+	backupRunMu.Lock()
+	defer backupRunMu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	restoreCancelMu.Lock()
+	restoreCancel = cancel
+	restoreCancelMu.Unlock()
+	defer func() {
+		cancel()
+		restoreCancelMu.Lock()
+		restoreCancel = nil
+		restoreCancelMu.Unlock()
+	}()
+
+	profile, err := s.findProfile(profileID)
+	if err != nil {
+		return model.RestoreRunResult{}, err
+	}
+	server, err := s.findServer(serverID)
+	if err != nil {
+		return model.RestoreRunResult{}, err
+	}
+	result := model.RestoreRunResult{
+		ManifestSnapshotID: manifestSnapshotID,
+		ProfileID:          profile.ID,
+		ProfileName:        profile.Name,
+		ServerID:           server.ID,
+		ServerName:         server.Name,
+		StartedAt:          time.Now().UTC(),
+		Items:              []model.RestoreItemResult{},
+	}
+
+	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
+	if err != nil {
+		return result, fmt.Errorf("Restic repository password is not available in the system keyring")
+	}
+	resticClient, err := restic.New(profile.StoragePath, password)
+	if err != nil {
+		return result, err
+	}
+	manifest, err := loadBackupRunManifest(ctx, resticClient, profile, manifestSnapshotID)
+	if err != nil {
+		return result, err
+	}
+
+	serverInput := model.ServerInput{
+		ID:                 server.ID,
+		Name:               server.Name,
+		Host:               server.Host,
+		Port:               server.Port,
+		Username:           server.Username,
+		AuthMethod:         server.AuthMethod,
+		PrivateKeyPath:     server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	}
+	sshConfig, err := s.sshConfig(serverInput)
+	if err != nil {
+		return result, err
+	}
+	remote, _, err := sshclient.Dial(sshConfig)
+	if err != nil {
+		return result, err
+	}
+	defer remote.Close()
+
+	serverInfo, err := remote.Inspect()
+	if err != nil {
+		return result, err
+	}
+	if serverInfo.UID != "0" {
+		return result, fmt.Errorf("restore requires a root SSH connection; connected user UID is %s", serverInfo.UID)
+	}
+
+	items := make([]model.BackupManifestItem, 0, len(manifest.Items))
+	for _, item := range manifest.Items {
+		if item.Skipped {
+			result.SkippedItems = append(result.SkippedItems, item.Name+": "+item.SkipReason)
+			continue
+		}
+		items = append(items, item)
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return restorePriority(items[i]) < restorePriority(items[j])
+	})
+	if len(items) == 0 {
+		return result, fmt.Errorf("backup run contains no restorable items")
+	}
+	result.TotalItems = len(items)
+
+	for _, item := range items {
+		command, err := backup.BuildRestoreCommand(item)
+		if err != nil {
+			return result, fmt.Errorf("prepare restore for %q: %w", item.Name, err)
+		}
+		err = remote.RunCommandWithInput(ctx, command, func(destination io.Writer) error {
+			return resticClient.DumpTo(ctx, item.SnapshotID, item.Filename, destination)
+		})
+		if err != nil {
+			return result, fmt.Errorf("restore %q failed after %d of %d items: %w",
+				item.Name, result.CompletedItems, result.TotalItems, err)
+		}
+		result.Items = append(result.Items, model.RestoreItemResult{
+			ItemID:     item.ItemID,
+			Name:       item.Name,
+			Kind:       item.Kind,
+			SnapshotID: item.SnapshotID,
+		})
+		result.CompletedItems++
+	}
+	result.CompletedAt = time.Now().UTC()
+	return result, nil
+}
+
+func (s *AppService) CancelRestore() error {
+	restoreCancelMu.Lock()
+	cancel := restoreCancel
+	restoreCancelMu.Unlock()
+	if cancel == nil {
+		return fmt.Errorf("no restore is currently running")
+	}
+	cancel()
+	return nil
+}
+
+func loadBackupRunManifest(
+	ctx context.Context,
+	client *restic.Client,
+	profile model.Profile,
+	manifestSnapshotID string,
+) (model.BackupManifest, error) {
+	if !validManifestSnapshotID(manifestSnapshotID) {
+		return model.BackupManifest{}, fmt.Errorf("invalid backup manifest snapshot ID")
+	}
+	snapshots, err := client.Snapshots(ctx)
+	if err != nil {
+		return model.BackupManifest{}, err
+	}
+	found := false
+	for _, snapshot := range snapshots {
+		if snapshot.ID == manifestSnapshotID &&
+			containsTag(snapshot.Tags, "profile:"+profile.ID) &&
+			containsTag(snapshot.Tags, "kind:manifest") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return model.BackupManifest{}, fmt.Errorf("backup manifest snapshot was not found in this profile")
+	}
+
+	data, err := client.Dump(ctx, manifestSnapshotID, backupManifestFilename)
+	if err != nil {
+		return model.BackupManifest{}, fmt.Errorf("read backup run manifest: %w", err)
+	}
+	var manifest model.BackupManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return model.BackupManifest{}, fmt.Errorf("decode backup run manifest: %w", err)
+	}
+	if err := validateBackupManifest(profile, manifest); err != nil {
+		return model.BackupManifest{}, err
+	}
+	return manifest, nil
+}
+
+func validateBackupManifest(profile model.Profile, manifest model.BackupManifest) error {
+	if manifest.Version != 1 {
+		return fmt.Errorf("unsupported backup manifest version %d", manifest.Version)
+	}
+	if manifest.ProfileID != profile.ID || strings.TrimSpace(manifest.RunID) == "" {
+		return fmt.Errorf("backup manifest does not belong to profile %q", profile.Name)
+	}
+	if len(manifest.Items) == 0 {
+		return fmt.Errorf("backup manifest contains no items")
+	}
+
+	for index, item := range manifest.Items {
+		if item.Skipped {
+			if strings.TrimSpace(item.SkipReason) == "" {
+				return fmt.Errorf("manifest item %d has no skip reason", index+1)
+			}
+			continue
+		}
+		if !validManifestSnapshotID(item.SnapshotID) {
+			return fmt.Errorf("manifest item %q has an invalid snapshot ID", item.Name)
+		}
+		if !validManifestFilename(item.Filename) {
+			return fmt.Errorf("manifest item %q has an invalid Restic filename", item.Name)
+		}
+
+		switch item.Type {
+		case model.BackupItemFiles:
+			if _, err := validateManifestAbsolutePath(item.SourcePath); err != nil {
+				return fmt.Errorf("manifest item %q has an invalid source path: %w", item.Name, err)
+			}
+			if _, err := validateManifestAbsolutePath(item.RestorePath); err != nil {
+				return fmt.Errorf("manifest item %q has an invalid restore path: %w", item.Name, err)
+			}
+		case model.BackupItemDatabase:
+			if item.DatabaseEngine != model.DatabaseEngineMySQL &&
+				item.DatabaseEngine != model.DatabaseEngineMariaDB &&
+				item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
+				return fmt.Errorf("manifest item %q has unsupported database engine %q", item.Name, item.DatabaseEngine)
+			}
+			if item.Kind != "database-globals" && strings.TrimSpace(item.RestoreDatabaseName) == "" {
+				return fmt.Errorf("manifest item %q has no restore database name", item.Name)
+			}
+			if item.Kind == "database-globals" && item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
+				return fmt.Errorf("manifest item %q has invalid database globals engine", item.Name)
+			}
+		case model.BackupItemSystem:
+			if _, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil); err != nil {
+				return fmt.Errorf("manifest item %q has unsupported system component: %w", item.Name, err)
+			}
+			if !strings.HasPrefix(item.Kind, "system-") {
+				return fmt.Errorf("manifest item %q has invalid system stream kind", item.Name)
+			}
+		default:
+			return fmt.Errorf("manifest item %q has unsupported type %q", item.Name, item.Type)
+		}
+	}
+	return nil
+}
+
+func validManifestSnapshotID(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
+}
+
+func validManifestFilename(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" || path.IsAbs(value) || strings.ContainsAny(value, string([]byte{0, 10, 13})) {
+		return false
+	}
+	for _, segment := range strings.Split(strings.ReplaceAll(value, "\\", "/"), "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return path.Clean(value) != "."
+}
+
+func validateManifestAbsolutePath(value string) (string, error) {
+	value = path.Clean(strings.TrimSpace(value))
+	if !path.IsAbs(value) || strings.ContainsAny(value, string([]byte{0, 10, 13})) {
+		return "", fmt.Errorf("path must be absolute")
+	}
+	return value, nil
+}
+
+func restorePriority(item model.BackupManifestItem) int {
+	switch {
+	case item.Kind == "database-globals":
+		return 10
+	case item.Type == model.BackupItemDatabase:
+		return 20
+	case item.Type == model.BackupItemFiles:
+		return 30
+	case item.Kind == "system-server-files":
+		return 40
+	case item.Kind == "system-open-go-panel-database":
+		return 90
+	default:
+		return 50
+	}
+}
