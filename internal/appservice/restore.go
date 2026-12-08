@@ -181,16 +181,17 @@ func loadBackupRunManifest(
 	if err != nil {
 		return model.BackupManifest{}, err
 	}
-	found := false
+	snapshotByID := make(map[string]restic.Snapshot, len(snapshots))
+	foundManifest := false
 	for _, snapshot := range snapshots {
+		snapshotByID[snapshot.ID] = snapshot
 		if snapshot.ID == manifestSnapshotID &&
 			containsTag(snapshot.Tags, "profile:"+profile.ID) &&
 			containsTag(snapshot.Tags, "kind:manifest") {
-			found = true
-			break
+			foundManifest = true
 		}
 	}
-	if !found {
+	if !foundManifest {
 		return model.BackupManifest{}, fmt.Errorf("backup manifest snapshot was not found in this profile")
 	}
 
@@ -205,6 +206,25 @@ func loadBackupRunManifest(
 	if err := validateBackupManifest(profile, manifest); err != nil {
 		return model.BackupManifest{}, err
 	}
+	manifestSnapshot := snapshotByID[manifestSnapshotID]
+	if !containsTag(manifestSnapshot.Tags, "server:"+manifest.ServerID) ||
+		!containsTag(manifestSnapshot.Tags, "run:"+manifest.RunID) {
+		return model.BackupManifest{}, fmt.Errorf("backup manifest tags do not match its contents")
+	}
+	for _, item := range manifest.Items {
+		if item.Skipped {
+			continue
+		}
+		snapshot, ok := snapshotByID[item.SnapshotID]
+		if !ok ||
+			!containsTag(snapshot.Tags, "profile:"+profile.ID) ||
+			!containsTag(snapshot.Tags, "server:"+manifest.ServerID) ||
+			!containsTag(snapshot.Tags, "run:"+manifest.RunID) ||
+			!containsTag(snapshot.Tags, "item:"+item.ItemID) ||
+			!containsTag(snapshot.Tags, "kind:"+item.Kind) {
+			return model.BackupManifest{}, fmt.Errorf("manifest item %q does not reference a snapshot from this backup run", item.Name)
+		}
+	}
 	return manifest, nil
 }
 
@@ -212,7 +232,7 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 	if manifest.Version != 1 {
 		return fmt.Errorf("unsupported backup manifest version %d", manifest.Version)
 	}
-	if manifest.ProfileID != profile.ID || strings.TrimSpace(manifest.RunID) == "" {
+	if manifest.ProfileID != profile.ID || strings.TrimSpace(manifest.RunID) == "" || strings.TrimSpace(manifest.ServerID) == "" {
 		return fmt.Errorf("backup manifest does not belong to profile %q", profile.Name)
 	}
 	if len(manifest.Items) == 0 {
