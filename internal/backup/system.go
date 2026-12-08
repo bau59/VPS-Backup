@@ -305,8 +305,13 @@ func buildSystemTarCommand(paths, excludes []string, allowEmpty bool) (string, e
 		args = append(args, "--exclude="+pattern)
 	}
 	args = append(args, "--")
+	quotedArgs := make([]string, len(args))
+	for i, arg := range args {
+		quotedArgs[i] = shellQuote(arg)
+	}
 	command.WriteString("exec ")
-	command.WriteString(shellJoin(append(args, "$@")))
+	command.WriteString(strings.Join(quotedArgs, " "))
+	command.WriteString(" \"$@\"")
 	return command.String(), nil
 }
 
