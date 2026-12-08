@@ -342,7 +342,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="backupModalOpen=false" :disabled="backupBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelBackup()" x-show="backupBusy">Остановить</button>
-        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
+        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && !backupPassword)" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
       </div>
     </section>
   </div>
