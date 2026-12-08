@@ -67,6 +67,11 @@ func extractEmbeddedBinary(filename string, data []byte) (string, error) {
 
 	if existing, err := os.ReadFile(destination); err == nil {
 		if sha256.Sum256(existing) == expected {
+			if runtime.GOOS != "windows" {
+				if err := os.Chmod(destination, 0700); err != nil {
+					return "", fmt.Errorf("set cached Restic binary permissions: %w", err)
+				}
+			}
 			return destination, nil
 		}
 	}
