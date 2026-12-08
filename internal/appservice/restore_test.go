@@ -13,6 +13,7 @@ func TestValidateBackupManifest(t *testing.T) {
 		Version: 1,
 		RunID: "run-1",
 		ProfileID: profile.ID,
+		ServerID: "server-1",
 		Items: []model.BackupManifestItem{
 			{
 				ItemID: "files-1",
