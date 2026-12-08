@@ -186,3 +186,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .restore-result { display: flex; flex-direction: column; gap: 7px; margin: 12px 0; padding: 12px; border: 1px solid #356c5a; border-radius: 8px; background: #10291f; }
 .restore-result > strong { color: #9ce0c3; font-size: 11px; }
 .restore-result > span { color: #b7c9c0; font-size: 10px; }
+
+.restore-source { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; color: #8193a7; font-size: 10px; }
+.restore-source strong { color: #cbd7e3; font-weight: 600; }
