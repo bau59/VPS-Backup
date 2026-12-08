@@ -470,6 +470,15 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	if len(targets) == 0 {
 		return model.Profile{}, fmt.Errorf("select at least one backup target")
 	}
+	items, err := normalizeBackupItems(input.Items)
+	if err != nil {
+		return model.Profile{}, err
+	}
+	input.Items = items
+	if len(items) > 0 {
+		targets = backupTargets(items)
+	}
+
 	input.Targets = targets
 
 	storagePath := strings.TrimSpace(input.StoragePath)
@@ -545,6 +554,155 @@ func (s *AppService) DeleteProfile(id string) error {
 		return fmt.Errorf("profile ID is required")
 	}
 	return s.store.DeleteProfile(id)
+}
+
+func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) {
+	result := make([]model.BackupItem, 0, len(items))
+	seenIDs := make(map[string]struct{}, len(items))
+
+	for i, item := range items {
+		item.ID = strings.TrimSpace(item.ID)
+		if item.ID == "" {
+			item.ID = uuid.NewString()
+		}
+		if _, exists := seenIDs[item.ID]; exists {
+			return nil, fmt.Errorf("duplicate backup item ID %q", item.ID)
+		}
+		seenIDs[item.ID] = struct{}{}
+
+		item.Name = strings.TrimSpace(item.Name)
+		switch item.Type {
+		case model.BackupItemFiles:
+			sourcePath := strings.TrimSpace(item.SourcePath)
+			if !path.IsAbs(sourcePath) {
+				return nil, fmt.Errorf("backup item %d source path must be absolute", i+1)
+			}
+			item.SourcePath = path.Clean(sourcePath)
+			restorePath := strings.TrimSpace(item.RestorePath)
+			if restorePath == "" {
+				restorePath = item.SourcePath
+			}
+			if !path.IsAbs(restorePath) {
+				return nil, fmt.Errorf("backup item %d restore path must be absolute", i+1)
+			}
+			item.RestorePath = path.Clean(restorePath)
+			if item.Name == "" {
+				item.Name = item.SourcePath
+			}
+			item.DatabaseEngine = ""
+			item.DatabaseName = ""
+			item.RestoreDatabaseName = ""
+			item.SystemComponent = ""
+
+		case model.BackupItemDatabase:
+			if item.DatabaseEngine == "" {
+				item.DatabaseEngine = model.DatabaseEngineAuto
+			}
+			if !validDatabaseEngine(item.DatabaseEngine) {
+				return nil, fmt.Errorf("backup item %d has unsupported database engine %q", i+1, item.DatabaseEngine)
+			}
+			item.DatabaseName = strings.TrimSpace(item.DatabaseName)
+			if item.DatabaseName == "" {
+				return nil, fmt.Errorf("backup item %d database name is required", i+1)
+			}
+			item.RestoreDatabaseName = strings.TrimSpace(item.RestoreDatabaseName)
+			if item.RestoreDatabaseName == "" {
+				item.RestoreDatabaseName = item.DatabaseName
+			}
+			if strings.ContainsAny(item.DatabaseName+item.RestoreDatabaseName, "\x00\r\n") {
+				return nil, fmt.Errorf("backup item %d database names contain invalid characters", i+1)
+			}
+			if item.Name == "" {
+				item.Name = item.DatabaseName
+			}
+			item.SourcePath = ""
+			item.RestorePath = ""
+			item.SystemComponent = ""
+
+		case model.BackupItemSystem:
+			if !validSystemComponent(item.SystemComponent) {
+				return nil, fmt.Errorf("backup item %d has unsupported system component %q", i+1, item.SystemComponent)
+			}
+			if item.Name == "" {
+				item.Name = systemComponentName(item.SystemComponent)
+			}
+			item.SourcePath = ""
+			item.RestorePath = ""
+			item.DatabaseEngine = ""
+			item.DatabaseName = ""
+			item.RestoreDatabaseName = ""
+
+		default:
+			return nil, fmt.Errorf("backup item %d has unsupported type %q", i+1, item.Type)
+		}
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+func validDatabaseEngine(engine string) bool {
+	switch engine {
+	case model.DatabaseEngineAuto, model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB, model.DatabaseEnginePostgreSQL:
+		return true
+	default:
+		return false
+	}
+}
+
+func validSystemComponent(component string) bool {
+	switch component {
+	case model.SystemComponentOpenGoPanel,
+		model.SystemComponentApplications,
+		model.SystemComponentServerFiles,
+		model.SystemComponentCaddy,
+		model.SystemComponentNginx,
+		model.SystemComponentUsers,
+		model.SystemComponentSystem,
+		model.SystemComponentSystemd,
+		model.SystemComponentCron,
+		model.SystemComponentDocker,
+		model.SystemComponentSSH,
+		model.SystemComponentFirewall:
+		return true
+	default:
+		return false
+	}
+}
+
+func backupTargets(items []model.BackupItem) []string {
+	targets := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	add := func(target string) {
+		if _, exists := seen[target]; exists {
+			return
+		}
+		seen[target] = struct{}{}
+		targets = append(targets, target)
+	}
+	for _, item := range items {
+		switch item.Type {
+		case model.BackupItemFiles:
+			add(model.BackupTargetFiles)
+		case model.BackupItemDatabase:
+			add(model.BackupTargetDatabases)
+		case model.BackupItemSystem:
+			switch item.SystemComponent {
+			case model.SystemComponentOpenGoPanel:
+				add(model.BackupTargetOpenGoPanel)
+			case model.SystemComponentApplications:
+				add(model.BackupTargetApplications)
+			case model.SystemComponentUsers:
+				add(model.BackupTargetUsers)
+			case model.SystemComponentDocker:
+				add(model.BackupTargetDocker)
+			case model.SystemComponentCaddy, model.SystemComponentNginx:
+				add(model.BackupTargetWebServer)
+			default:
+				add(model.BackupTargetSystem)
+			}
+		}
+	}
+	return targets
 }
 
 func validBackupTarget(target string) bool {
