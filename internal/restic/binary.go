@@ -3,8 +3,8 @@ package restic
 import (
 	"crypto/sha256"
 	"embed"
+	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +40,7 @@ func resolveBinary() (string, error) {
 	if err == nil && len(data) > 0 {
 		return extractEmbeddedBinary(filename, data)
 	}
-	if err != nil && err != fs.ErrNotExist {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("read embedded Restic binary: %w", err)
 	}
 
@@ -92,6 +92,9 @@ func extractEmbeddedBinary(filename string, data []byte) (string, error) {
 	}
 	if err := temp.Close(); err != nil {
 		return "", fmt.Errorf("close Restic binary: %w", err)
+	}
+	if err := os.Remove(destination); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("replace cached Restic binary: %w", err)
 	}
 	if err := os.Rename(tempName, destination); err != nil {
 		return "", fmt.Errorf("install Restic binary: %w", err)
