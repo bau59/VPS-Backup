@@ -25,7 +25,6 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-          cache: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -34,6 +33,9 @@ jobs:
 
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+
+      - name: Resolve Go dependencies
+        run: go mod tidy
 
       - name: Test
         run: go test ./...
