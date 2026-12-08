@@ -1,0 +1,159 @@
+package backup
+
+import (
+	"fmt"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/bau59/vps-backup/internal/model"
+)
+
+func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
+	switch item.Type {
+	case model.BackupItemFiles:
+		return BuildFileRestoreCommand(item.SourcePath, item.RestorePath, item.SourceIsDir)
+
+	case model.BackupItemDatabase:
+		if item.Kind == "database-globals" {
+			if item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
+				return "", fmt.Errorf("database globals restore only supports PostgreSQL")
+			}
+			return BuildPostgreSQLGlobalsRestoreCommand(), nil
+		}
+		return BuildDatabaseRestoreCommand(item.DatabaseEngine, item.RestoreDatabaseName)
+
+	case model.BackupItemSystem:
+		if item.Kind == "system-open-go-panel-database" {
+			return BuildSQLiteRestoreCommand("/var/lib/open-go-panel/panel.db")
+		}
+		if !strings.HasPrefix(item.Kind, "system-") {
+			return "", fmt.Errorf("unsupported system restore stream %q", item.Kind)
+		}
+		return BuildSystemArchiveRestoreCommand(item.Kind), nil
+
+	default:
+		return "", fmt.Errorf("unsupported restore item type %q", item.Type)
+	}
+}
+
+func BuildFileRestoreCommand(sourcePath, restorePath string, sourceIsDir bool) (string, error) {
+	sourcePath, err := validateAbsoluteRestorePath(sourcePath)
+	if err != nil {
+		return "", fmt.Errorf("source path: %w", err)
+	}
+	restorePath, err = validateAbsoluteRestorePath(restorePath)
+	if err != nil {
+		return "", fmt.Errorf("restore path: %w", err)
+	}
+	if restorePath == "/" {
+		return "", fmt.Errorf("file restore destination cannot be the filesystem root")
+	}
+
+	if sourceIsDir {
+		return requireRoot(
+			"mkdir -p -- "+shellQuote(restorePath)+" && "+
+				"exec tar --extract --file=- --directory="+shellQuote(restorePath)+
+				" --numeric-owner --same-owner --same-permissions --acls --xattrs",
+		), nil
+	}
+
+	parent := path.Dir(restorePath)
+	sourceName := path.Base(sourcePath)
+	tempPattern := path.Join(parent, ".vps-backup-restore.XXXXXX")
+	var command strings.Builder
+	command.WriteString(requireRoot("mkdir -p -- " + shellQuote(parent) + " || exit 1; "))
+	command.WriteString("tmp=$(mktemp -d " + shellQuote(tempPattern) + ") || exit 1; ")
+	command.WriteString("if ! tar --extract --file=- --directory=\"$tmp\" --numeric-owner --same-owner --same-permissions --acls --xattrs; then rm -rf -- \"$tmp\"; exit 1; fi; ")
+	command.WriteString("if [ ! -e \"$tmp/" + sourceName + "\" ] && [ ! -L \"$tmp/" + sourceName + "\" ]; then echo 'restored archive does not contain expected file' >&2; rm -rf -- \"$tmp\"; exit 1; fi; ")
+	command.WriteString("backup=" + shellQuote(restorePath+".pre-restore.") + "$(date +%s).$$; ")
+	command.WriteString("if [ -e " + shellQuote(restorePath) + " ] || [ -L " + shellQuote(restorePath) + " ]; then mv -- " + shellQuote(restorePath) + " \"$backup\" || { rm -rf -- \"$tmp\"; exit 1; }; fi; ")
+	command.WriteString("if ! mv -- \"$tmp/" + sourceName + "\" " + shellQuote(restorePath) + "; then ")
+	command.WriteString("if [ -e \"$backup\" ] || [ -L \"$backup\" ]; then mv -- \"$backup\" " + shellQuote(restorePath) + "; fi; ")
+	command.WriteString("rm -rf -- \"$tmp\"; exit 1; fi; rm -rf -- \"$tmp\"")
+	return command.String(), nil
+}
+
+func BuildDatabaseRestoreCommand(engine, databaseName string) (string, error) {
+	databaseName = strings.TrimSpace(databaseName)
+	if databaseName == "" || strings.ContainsAny(databaseName, string([]byte{0, 10, 13})) {
+		return "", fmt.Errorf("restore database name is required")
+	}
+
+	switch engine {
+	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
+		identifier := "\x60" + strings.ReplaceAll(databaseName, "\x60", "\x60\x60") + "\x60"
+		createSQL := "DROP DATABASE IF EXISTS " + identifier + "; CREATE DATABASE " + identifier
+		return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
+			"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
+			"else echo 'mysql or mariadb client is required' >&2; exit 127; fi; " +
+			"\"$client\" -e " + shellQuote(createSQL) + " && exec \"$client\" --database=" + shellQuote(databaseName), nil
+
+	case model.DatabaseEnginePostgreSQL:
+		command := "dropdb --if-exists -- " + shellQuote(databaseName) +
+			" && createdb -- " + shellQuote(databaseName) +
+			" && exec pg_restore --no-owner --no-acl --dbname=" + shellQuote(databaseName)
+		return postgresUserCommand(command, "pg_restore", false), nil
+
+	default:
+		return "", fmt.Errorf("unsupported database engine %q", engine)
+	}
+}
+
+func BuildPostgreSQLGlobalsRestoreCommand() string {
+	return postgresUserCommand("psql -X", "psql", false)
+}
+
+func BuildSQLiteRestoreCommand(databasePath string) (string, error) {
+	databasePath, err := validateAbsoluteRestorePath(databasePath)
+	if err != nil {
+		return "", err
+	}
+	tempPath := databasePath + ".restore"
+	script := "import os,sqlite3,sys; p=" + strconv.Quote(tempPath) + "; c=sqlite3.connect(p); b='';\n" +
+		"for line in sys.stdin:\n b+=line\n if sqlite3.complete_statement(b):\n  c.execute(b); b=''\n" +
+		"if b.strip(): raise RuntimeError('incomplete SQL statement in restore stream')\n" +
+		"c.commit(); c.close(); os.chmod(p,0o600)"
+	var command strings.Builder
+	command.WriteString(requireRoot(
+		"if [ ! -d " + shellQuote(path.Dir(databasePath)) + " ]; then echo 'Open Go Panel data directory is missing' >&2; exit 1; fi; ",
+	))
+	command.WriteString("systemctl stop open-go-panel-mcp.service open-go-panel.service >/dev/null 2>&1 || true; ")
+	command.WriteString("rm -f -- " + shellQuote(tempPath) + "; ")
+	command.WriteString("if ! python3 -c " + shellQuote(script) + "; then rm -f -- " + shellQuote(tempPath) + "; systemctl start open-go-panel.service >/dev/null 2>&1 || true; systemctl start open-go-panel-mcp.service >/dev/null 2>&1 || true; exit 1; fi; ")
+	command.WriteString("stamp=$(date +%s).$$; ")
+	command.WriteString("for suffix in '' '-wal' '-shm'; do if [ -e " + shellQuote(databasePath) + "$suffix ]; then mv -- " +
+		shellQuote(databasePath) + "$suffix " + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix || exit 1; fi; done; ")
+	command.WriteString("if ! mv -- " + shellQuote(tempPath) + " " + shellQuote(databasePath) + "; then ")
+	command.WriteString("for suffix in '' '-wal' '-shm'; do old=" + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; if [ -e \"$old\" ]; then mv -- \"$old\" " + shellQuote(databasePath) + "$suffix; fi; done; ")
+	command.WriteString("systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
+	command.WriteString("if ! systemctl start open-go-panel.service; then rm -f -- " + shellQuote(databasePath) + "; ")
+	command.WriteString("for suffix in '' '-wal' '-shm'; do old=" + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; if [ -e \"$old\" ]; then mv -- \"$old\" " + shellQuote(databasePath) + "$suffix; fi; done; ")
+	command.WriteString("systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
+	command.WriteString("systemctl start open-go-panel-mcp.service >/dev/null 2>&1 || true")
+	return command.String(), nil
+}
+
+func BuildSystemArchiveRestoreCommand(kind string) string {
+	extract := "tar --extract --file=- --directory=/ --numeric-owner --same-owner --same-permissions --acls --xattrs"
+	switch kind {
+	case "system-docker":
+		return requireRoot(
+			"systemctl stop docker.service containerd.service >/dev/null 2>&1 || true; " +
+				"if " + extract + "; then systemctl start containerd.service docker.service >/dev/null 2>&1 || true; " +
+				"else status=$?; systemctl start containerd.service docker.service >/dev/null 2>&1 || true; exit \"$status\"; fi",
+		)
+	case "system-systemd":
+		return requireRoot(extract + " && systemctl daemon-reload")
+	default:
+		return requireRoot("exec " + extract)
+	}
+}
+
+func validateAbsoluteRestorePath(value string) (string, error) {
+	value = path.Clean(strings.TrimSpace(value))
+	if !path.IsAbs(value) || strings.ContainsAny(value, string([]byte{0, 10, 13})) {
+		return "", fmt.Errorf("path must be absolute")
+	}
+	return value, nil
+}
