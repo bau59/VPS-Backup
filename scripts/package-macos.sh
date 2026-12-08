@@ -6,6 +6,7 @@ ARCH="${ARCH:-}"
 BINARY="${BINARY:-bin/vps-backup}"
 DIST_DIR="${DIST_DIR:-dist}"
 
+VERSION="${VERSION#release/}"
 VERSION="${VERSION#v}"
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "VERSION must be a stable semantic version (for example 0.1.1)" >&2
