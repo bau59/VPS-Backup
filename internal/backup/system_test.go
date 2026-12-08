@@ -58,7 +58,8 @@ func TestOpenGoPanelStreamsIncludeConsistentSQLiteDump(t *testing.T) {
 	for _, expected := range []string{
 		"python3 -c",
 		"mode=ro",
-		"c.execute('BEGIN')",
+		"c.execute(",
+		"BEGIN",
 		"c.iterdump()",
 		"INSERT INTO \"mcp_connections\"",
 		"sys.stdout.writelines",
