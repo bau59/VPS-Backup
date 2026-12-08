@@ -151,6 +151,47 @@ type ProfileOptions struct {
 	Presets []ProfilePreset `json:"presets"`
 }
 
+type ProfileRepositoryStatus struct {
+	ProfileID      string `json:"profileId"`
+	RepositoryPath string `json:"repositoryPath"`
+	ResticVersion  string `json:"resticVersion"`
+	Initialized    bool   `json:"initialized"`
+	PasswordStored bool   `json:"passwordStored"`
+	Unlocked       bool   `json:"unlocked"`
+	SnapshotCount  int    `json:"snapshotCount"`
+}
+
+type BackupSnapshot struct {
+	ID       string    `json:"id"`
+	ShortID  string    `json:"shortId"`
+	Time     time.Time `json:"time"`
+	Hostname string    `json:"hostname"`
+	Username string    `json:"username"`
+	Tags     []string  `json:"tags"`
+	Paths    []string  `json:"paths"`
+}
+
+type BackupItemResult struct {
+	ItemID       string `json:"itemId"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	DatabaseName string `json:"databaseName,omitempty"`
+	Engine       string `json:"engine,omitempty"`
+	SnapshotID   string `json:"snapshotId"`
+}
+
+type BackupRunResult struct {
+	RunID          string             `json:"runId"`
+	ProfileID      string             `json:"profileId"`
+	ProfileName    string             `json:"profileName"`
+	ServerID       string             `json:"serverId"`
+	ServerName     string             `json:"serverName"`
+	StartedAt      time.Time          `json:"startedAt"`
+	CompletedAt    time.Time          `json:"completedAt"`
+	CompletedItems int                `json:"completedItems"`
+	TotalItems     int                `json:"totalItems"`
+	Items          []BackupItemResult `json:"items"`
+}
 type AppInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
