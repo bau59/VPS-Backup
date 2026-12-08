@@ -112,5 +112,8 @@ test -L "$MOUNT_POINT/Applications"
 hdiutil detach "$MOUNT_POINT" -quiet
 MOUNTED=0
 
+# The .app is already included in the DMG and ZIP; keep release artifacts file-only.
+rm -rf "$APP_BUNDLE"
+
 echo "Created and verified:"
 ls -lh "$DMG_PATH" "$ZIP_PATH"
