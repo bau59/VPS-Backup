@@ -398,6 +398,10 @@
       </div>
 
       <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение манифеста резервной копии…</div>
+      <div class="restore-source" x-show="restoreManifest">
+        <span>Источник</span>
+        <strong x-text="restoreManifest?.serverName || 'Сервер из манифеста'"></strong>
+      </div>
       <div class="form-grid" x-show="restoreManifest">
         <label class="field field-full">
           <span>Целевой сервер</span>
