@@ -282,7 +282,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 			tags = append(tags, "database:"+encodedName, "engine:"+task.engine)
 		}
 
-		snapshot, err := resticClient.BackupStream(ctx, task.filename, tags, func(destination io.Writer) error {
+		snapshot, err := resticClient.BackupStream(ctx, task.filename, server.Name, tags, func(destination io.Writer) error {
 			return remote.StreamCommand(ctx, task.command, destination)
 		})
 		if err != nil {
