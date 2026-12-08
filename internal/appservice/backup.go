@@ -32,6 +32,8 @@ type backupTask struct {
 	filename            string
 	command             string
 	sourcePath          string
+	skipped             bool
+	skipReason          string
 	databaseName        string
 	restoreDatabaseName string
 	engine              string
@@ -258,19 +260,40 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("profile %q has no executable backup items", profile.Name)
 	}
 	manifest := model.BackupManifest{
-		Version:     1,
-		RunID:       result.RunID,
-		ProfileID:   profile.ID,
-		ProfileName: profile.Name,
-		ServerID:    server.ID,
-		ServerName:  server.Name,
+		Version:         1,
+		RunID:           result.RunID,
+		ProfileID:       profile.ID,
+		ProfileName:     profile.Name,
+		ServerID:        server.ID,
+		ServerName:      server.Name,
 		StartedAt:       result.StartedAt,
 		ExcludePatterns: append([]string{}, profile.ExcludePatterns...),
 		Items:           []model.BackupManifestItem{},
 	}
-	result.TotalItems = len(tasks)
-
+	executableTasks := make([]backupTask, 0, len(tasks))
 	for _, task := range tasks {
+		if !task.skipped {
+			executableTasks = append(executableTasks, task)
+			continue
+		}
+		result.SkippedItems = append(result.SkippedItems, task.item.Name+": "+task.skipReason)
+		manifest.Items = append(manifest.Items, model.BackupManifestItem{
+			ItemID:          task.item.ID,
+			Name:            task.item.Name,
+			Type:            task.item.Type,
+			Kind:            task.kind,
+			SourcePath:      task.sourcePath,
+			SystemComponent: task.item.SystemComponent,
+			Skipped:         true,
+			SkipReason:      task.skipReason,
+		})
+	}
+	if len(executableTasks) == 0 {
+		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
+	}
+	result.TotalItems = len(executableTasks)
+
+	for _, task := range executableTasks {
 		tags := []string{
 			"profile:" + profile.ID,
 			"server:" + server.ID,
@@ -378,14 +401,30 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 			if err != nil {
 				return nil, fmt.Errorf("prepare server component %q: %w", item.Name, err)
 			}
+			componentPresent := true
+			if len(streams) > 0 && streams[0].Optional && remote != nil {
+				presence, err := remote.RunCommand(ctx, streams[0].PresenceCommand)
+				if err != nil {
+					return nil, fmt.Errorf("check server component %q: %w", item.Name, err)
+				}
+				componentPresent = strings.TrimSpace(presence) == "present"
+			}
+			if !componentPresent && profile.Preset != model.ProfilePresetFullVPS {
+				return nil, fmt.Errorf("server component %q is required by this profile but is not installed", item.Name)
+			}
 			for _, stream := range streams {
-				tasks = append(tasks, backupTask{
+				task := backupTask{
 					item:       item,
 					kind:       stream.Kind,
 					filename:   path.Join("items", item.ID, stream.Filename),
 					command:    stream.Command,
 					sourcePath: stream.SourcePath,
-				})
+				}
+				if !componentPresent {
+					task.skipped = true
+					task.skipReason = "Open Go Panel is not installed on the source server"
+				}
+				tasks = append(tasks, task)
 			}
 
 		case model.BackupItemDatabase:
