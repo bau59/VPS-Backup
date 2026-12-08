@@ -104,3 +104,24 @@ func TestBuildSystemComponentStreamsRejectsUnknownComponent(t *testing.T) {
 		t.Fatal("expected unsupported component error")
 	}
 }
+
+func TestOpenGoPanelComponentIsOptionalOnlyWhenDetectedByCaller(t *testing.T) {
+	streams, err := BuildSystemComponentStreams(model.SystemComponentOpenGoPanel, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stream := range streams {
+		if !stream.Optional || stream.PresenceCommand == "" {
+			t.Fatalf("Open Go Panel stream must expose optional presence check: %#v", stream)
+		}
+	}
+	if !strings.Contains(streams[0].PresenceCommand, "/var/lib/open-go-panel/panel.db") {
+		t.Fatalf("presence check does not target panel state database: %s", streams[0].PresenceCommand)
+	}
+}
+
+func TestBuildSystemComponentPresenceCommandRequiresAbsolutePath(t *testing.T) {
+	if _, err := BuildSystemComponentPresenceCommand("var/lib/panel.db"); err == nil {
+		t.Fatal("expected absolute path validation error")
+	}
+}
