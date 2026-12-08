@@ -18,14 +18,18 @@ tasks:
     cmds:
       - go build {{.BUILD_FLAGS}} -o {{.OUTPUT}} .
     vars:
-      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="{{if eq OS "windows"}}-w -s -H windowsgui{{else}}-w -s{{end}}"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
       OUTPUT: '{{if eq OS "windows"}}bin/vps-backup.exe{{else}}bin/vps-backup{{end}}'
     env:
       CGO_ENABLED: '{{if eq OS "windows"}}0{{else}}1{{end}}'
+      CGO_CFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{end}}'
+      CGO_LDFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{end}}'
+      MACOSX_DEPLOYMENT_TARGET: '{{if eq OS "darwin"}}12.0{{end}}'
 
   generate:bindings:
     summary: Generates JavaScript bindings for Go services
     cmds:
+      - go mod tidy
       - wails3 generate bindings -clean=true
 
   frontend:install:
