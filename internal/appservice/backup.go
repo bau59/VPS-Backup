@@ -331,7 +331,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		result.CompletedItems++
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:              task.item.ID,
-			Name:                task.item.Name,
+			Name:                backupTaskDisplayName(task),
 			Type:                task.item.Type,
 			Kind:                task.kind,
 			SourcePath:          firstNonEmpty(task.sourcePath, task.item.SourcePath),
@@ -484,9 +484,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					kind:                "database-globals",
 					filename:            path.Join("items", item.ID, "postgres-globals.sql"),
 					command:             backup.BuildPostgreSQLGlobalsCommand(),
-					databaseName:        "postgres-global-roles",
-					restoreDatabaseName: "postgres-global-roles",
-					engine:              model.DatabaseEnginePostgreSQL,
+					engine: model.DatabaseEnginePostgreSQL,
 				})
 			}
 			if hasMySQL && !mysqlGlobalsAdded {
@@ -496,9 +494,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					kind:                "database-globals",
 					filename:            path.Join("items", item.ID, "mysql-global-users.sql"),
 					command:             backup.BuildMySQLGlobalsCommand(),
-					databaseName:        "mysql-global-users",
-					restoreDatabaseName: "mysql-global-users",
-					engine:              mysqlEngine,
+					engine: mysqlEngine,
 				})
 			}
 		default:
@@ -570,6 +566,16 @@ func (s *AppService) findServer(serverID string) (model.Server, error) {
 		}
 	}
 	return model.Server{}, fmt.Errorf("server %q was not found", serverID)
+}
+
+func backupTaskDisplayName(task backupTask) string {
+	if task.kind == "database-globals" {
+		if task.engine == model.DatabaseEnginePostgreSQL {
+			return "PostgreSQL roles"
+		}
+		return "MySQL users and grants"
+	}
+	return task.item.Name
 }
 
 func firstNonEmpty(values ...string) string {
