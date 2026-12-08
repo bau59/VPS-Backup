@@ -109,11 +109,11 @@ func TestValidateBackupManifestRejectsTraversalAndWrongProfile(t *testing.T) {
 
 func TestRestorePriority(t *testing.T) {
 	items := []model.BackupManifestItem{
-		{Type: model.BackupItemSystem, Kind: "system-open-go-panel-database"},
-		{Type: model.BackupItemSystem, Kind: "system-server-files"},
-		{Type: model.BackupItemFiles, Kind: "files"},
-		{Type: model.BackupItemDatabase, Kind: "database"},
 		{Type: model.BackupItemDatabase, Kind: "database-globals"},
+		{Type: model.BackupItemDatabase, Kind: "database"},
+		{Type: model.BackupItemFiles, Kind: "files"},
+		{Type: model.BackupItemSystem, Kind: "system-server-files"},
+		{Type: model.BackupItemSystem, Kind: "system-open-go-panel-database"},
 	}
 	for i := 1; i < len(items); i++ {
 		if restorePriority(items[i-1]) > restorePriority(items[i]) {
