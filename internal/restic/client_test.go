@@ -67,7 +67,7 @@ func TestBackupStreamRejectsUnsafeFilenameBeforeStartingProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, filename := range []string{"", "../outside", "/absolute/path"} {
-		if _, err := client.BackupStream(context.Background(), filename, nil, func(_ io.Writer) error {
+		if _, err := client.BackupStream(context.Background(), filename, "test-server", nil, func(_ io.Writer) error {
 			t.Fatal("stream callback must not run for invalid filename")
 			return nil
 		}); err == nil {
