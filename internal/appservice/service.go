@@ -563,10 +563,13 @@ func (s *AppService) DeleteProfile(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("profile ID is required")
 	}
-	if err := s.vault.Delete(id, resticPasswordSecret); err != nil {
-		return fmt.Errorf("delete saved Restic password: %w", err)
+	if err := s.store.DeleteProfile(id); err != nil {
+		return err
 	}
-	return s.store.DeleteProfile(id)
+	if err := s.vault.Delete(id, resticPasswordSecret); err != nil {
+		return fmt.Errorf("profile was deleted, but its saved Restic password could not be removed: %w", err)
+	}
+	return nil
 }
 
 func normalizeBackupItems(items []model.BackupItem) ([]model.BackupItem, error) {
