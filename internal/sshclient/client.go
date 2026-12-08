@@ -89,7 +89,8 @@ func Dial(cfg Config) (*Client, string, error) {
 		Timeout: 10 * time.Second,
 	}
 
-	address := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	host := strings.TrimPrefix(strings.TrimSuffix(cfg.Host, "]"), "[")
+	address := net.JoinHostPort(host, strconv.Itoa(cfg.Port))
 	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).Dial("tcp", address)
 	if err != nil {
 		return nil, "", fmt.Errorf("connect to %s: %w", address, err)

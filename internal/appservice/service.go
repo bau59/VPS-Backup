@@ -133,7 +133,11 @@ func (s *AppService) SaveServer(input model.ServerInput) (model.Server, error) {
 			return model.Server{}, fmt.Errorf("SSH password is not saved: %w", err)
 		}
 	case model.AuthPrivateKey:
-		absolutePath, err := filepath.Abs(input.PrivateKeyPath)
+		expandedPath, err := expandUserPath(input.PrivateKeyPath)
+		if err != nil {
+			return model.Server{}, err
+		}
+		absolutePath, err := filepath.Abs(expandedPath)
 		if err != nil {
 			return model.Server{}, fmt.Errorf("resolve private key path: %w", err)
 		}
@@ -350,16 +354,36 @@ func (s *AppService) sshConfig(input model.ServerInput) (sshclient.Config, error
 		return sshclient.Config{}, fmt.Errorf("unsupported SSH authentication method %q", input.AuthMethod)
 	}
 
+	privateKeyPath := input.PrivateKeyPath
+	if privateKeyPath != "" {
+		var err error
+		privateKeyPath, err = expandUserPath(privateKeyPath)
+		if err != nil {
+			return sshclient.Config{}, err
+		}
+	}
+
 	return sshclient.Config{
 		Host:               strings.TrimSpace(input.Host),
 		Port:               input.Port,
 		Username:           strings.TrimSpace(input.Username),
 		AuthMethod:         input.AuthMethod,
 		Password:           password,
-		PrivateKeyPath:     input.PrivateKeyPath,
+		PrivateKeyPath:     privateKeyPath,
 		KeyPassphrase:      keyPassphrase,
 		HostKeyFingerprint: strings.TrimSpace(input.HostKeyFingerprint),
 	}, nil
+}
+
+func expandUserPath(value string) (string, error) {
+	if value == "~" || strings.HasPrefix(value, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve user home directory: %w", err)
+		}
+		value = filepath.Join(home, filepath.FromSlash(strings.TrimLeft(value[1:], "/")))
+	}
+	return filepath.Clean(value), nil
 }
 
 func validateServerInput(input model.ServerInput, requireFingerprint bool) error {
