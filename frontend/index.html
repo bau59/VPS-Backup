@@ -96,6 +96,10 @@
                 </div>
               </div>
               <div class="profile-paths">
+                <strong>Папка хранения на этом компьютере</strong>
+                <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
+              </div>
+              <div class="profile-paths">
                 <strong>Включённые каталоги</strong>
                 <template x-for="folder in profile.includePaths" :key="folder"><code x-text="folder"></code></template>
                 <span class="muted" x-show="!profile.includePaths || profile.includePaths.length===0">Каталоги не выбраны</span>
@@ -176,6 +180,13 @@
           </label>
         </div>
         <label class="field"><span>Описание</span><input x-model="profileForm.description" placeholder="Что входит в профиль"></label>
+        <label class="field field-full">
+          <span>Папка хранения на этом компьютере</span>
+          <div class="inline-field">
+            <input x-model="profileForm.storagePath" placeholder="Выберите папку для резервных копий" readonly>
+            <button type="button" class="button button-secondary" @click="selectBackupDirectory()">Выбрать папку</button>
+          </div>
+        </label>
 
         <div class="field field-full">
           <span>Что резервировать</span>
@@ -191,7 +202,7 @@
 
         <label class="field"><span>Дополнительные каталоги, по одному на строку</span><textarea rows="4" x-model="profilePathsText" placeholder="/etc/my-app&#10;/home/deploy/apps&#10;/srv/data"></textarea></label>
         <label class="field"><span>Исключения, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
-        <p class="form-hint">Пути должны быть абсолютными путями Linux. Каталоги можно добавлять через SFTP-браузер. Профиль хранит план резервирования и может использоваться на разных серверах; сам запуск бэкапа будет подключён следующим этапом.</p>
+        <p class="form-hint">Папка хранения выбирается на этом компьютере отдельно для каждого профиля. В неё будет записываться локальный репозиторий резервных копий. Пути в списке каталогов относятся к удалённому Linux-серверу.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
       </form>
@@ -219,6 +230,22 @@
         <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="!selectedProfileId || browserBusy">Добавить путь</button>
       </div>
       <p class="form-error" x-show="browserError" x-text="browserError"></p>
+    </section>
+  </div>
+
+  <!-- Delete confirmation -->
+  <div class="overlay" x-show="deleteConfirmation" x-transition.opacity @keydown.escape.window="cancelDelete()">
+    <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" @click.outside="cancelDelete()">
+      <div class="modal-head">
+        <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
+        <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
+      </div>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» будет удалён из локальной конфигурации.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>
+        <button type="button" class="button button-warning" @click="confirmDelete()" :disabled="deleteBusy" x-text="deleteBusy ? 'Удаление…' : 'Удалить'"></button>
+      </div>
     </section>
   </div>
 </div>

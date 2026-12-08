@@ -85,6 +85,7 @@ type Profile struct {
 	Targets         []string  `json:"targets"`
 	IncludePaths    []string  `json:"includePaths"`
 	ExcludePatterns []string  `json:"excludePatterns"`
+	StoragePath     string    `json:"storagePath"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 }

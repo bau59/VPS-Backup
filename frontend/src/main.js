@@ -28,6 +28,9 @@ Alpine.data("app", () => ({
   browsePath: "/",
   remoteEntries: [],
   selectedProfileId: "",
+  deleteConfirmation: null,
+  deleteBusy: false,
+  deleteError: "",
 
   async init() {
     try {
@@ -84,6 +87,15 @@ Alpine.data("app", () => ({
     }
   },
 
+  async selectBackupDirectory() {
+    try {
+      const directory = await AppService.SelectBackupDirectory();
+      if (directory) this.profileForm.storagePath = directory;
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    }
+  },
+
   async testServer() {
     this.connectionBusy = true;
     this.formError = "";
@@ -126,14 +138,8 @@ Alpine.data("app", () => ({
     }
   },
 
-  async deleteServer(server) {
-    if (!window.confirm("Удалить подключение «" + server.name + "» и сохранённые учётные данные?")) return;
-    try {
-      await AppService.DeleteServer(server.id);
-      await this.refresh();
-    } catch (error) {
-      this.error = this.errorMessage(error);
-    }
+  deleteServer(server) {
+    this.requestDelete("server", server);
   },
 
   async openBrowser(server) {
@@ -188,7 +194,8 @@ Alpine.data("app", () => ({
       preset: preset?.id || "custom",
       targets: [...(preset?.targets || ["files"])],
       includePaths: [],
-      excludePatterns: []
+      excludePatterns: [],
+      storagePath: ""
     };
     this.profilePathsText = "";
     this.profileExcludesText = "";
@@ -212,7 +219,8 @@ Alpine.data("app", () => ({
     this.profileForm = {
       ...profile,
       preset: profile.preset || "custom",
-      targets: [...(profile.targets || ["files"])]
+      targets: [...(profile.targets || ["files"])],
+      storagePath: profile.storagePath || ""
     };
     this.profilePathsText = (profile.includePaths || []).join("\n");
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
@@ -227,6 +235,10 @@ Alpine.data("app", () => ({
       this.formError = "Выберите хотя бы один раздел резервирования.";
       return;
     }
+    if (!this.profileForm.storagePath?.trim()) {
+      this.formError = "Выберите папку хранения резервных копий на этом компьютере.";
+      return;
+    }
     const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     try {
@@ -238,13 +250,42 @@ Alpine.data("app", () => ({
     }
   },
 
-  async deleteProfile(profile) {
-    if (!window.confirm("Удалить профиль «" + profile.name + "»?")) return;
+  deleteProfile(profile) {
+    this.requestDelete("profile", profile);
+  },
+
+  requestDelete(type, item) {
+    this.deleteConfirmation = { type, id: item.id, name: item.name };
+    this.deleteError = "";
+  },
+
+  cancelDelete() {
+    if (this.deleteBusy) return;
+    this.deleteConfirmation = null;
+    this.deleteError = "";
+  },
+
+  async confirmDelete() {
+    const pending = this.deleteConfirmation;
+    if (!pending || this.deleteBusy) return;
+
+    this.deleteBusy = true;
+    this.deleteError = "";
     try {
-      await AppService.DeleteProfile(profile.id);
+      if (pending.type === "server") {
+        await AppService.DeleteServer(pending.id);
+      } else if (pending.type === "profile") {
+        await AppService.DeleteProfile(pending.id);
+      } else {
+        throw new Error("Неизвестный тип записи для удаления.");
+      }
+
+      this.deleteConfirmation = null;
       await this.refresh();
     } catch (error) {
-      this.error = this.errorMessage(error);
+      this.deleteError = this.errorMessage(error);
+    } finally {
+      this.deleteBusy = false;
     }
   },
 
