@@ -280,7 +280,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		result.SkippedItems = append(result.SkippedItems, task.item.Name+": "+task.skipReason)
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:          task.item.ID,
-			Name:            task.item.Name,
+			Name:            backupTaskDisplayName(task),
 			Type:            task.item.Type,
 			Kind:            task.kind,
 			SourcePath:      task.sourcePath,
