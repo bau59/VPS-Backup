@@ -112,6 +112,13 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	if snapshots[0].Hostname != "test-server" {
 		t.Fatalf("snapshot hostname = %q, want test-server", snapshots[0].Hostname)
 	}
+	payload, err := client.Dump(context.Background(), snapshot.ID, "items/test/payload.txt")
+	if err != nil {
+		t.Fatalf("Dump() error = %v", err)
+	}
+	if string(payload) != "streamed backup payload" {
+		t.Fatalf("Dump() payload = %q", payload)
+	}
 }
 
 func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
