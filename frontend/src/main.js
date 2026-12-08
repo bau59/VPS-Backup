@@ -240,7 +240,11 @@ Alpine.data("app", () => ({
 
   backupItemSummary(item) {
     if (item.type === "files") return (item.sourcePath || "Источник не задан") + " → " + (item.restorePath || "путь не задан");
-    if (item.type === "database") return (item.databaseEngine || "auto") + " / " + (item.databaseName || "БД не выбрана") + " → " + (item.restoreDatabaseName || "имя не задано");
+    if (item.type === "database") {
+      const source = item.databaseName === "*" ? "Все базы" : (item.databaseName || "БД не выбрана");
+      const target = item.restoreDatabaseName === "*" ? "исходные имена" : (item.restoreDatabaseName || "имя не задано");
+      return (item.databaseEngine || "auto") + " / " + source + " → " + target;
+    }
     if (item.type === "system") return this.systemComponentLabel(item.systemComponent);
     return item.name || item.type;
   },
