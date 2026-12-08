@@ -293,10 +293,11 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		}
 
 		itemResult := model.BackupItemResult{
-			ItemID:     task.item.ID,
-			Name:       task.item.Name,
-			Type:       task.item.Type,
-			SnapshotID: snapshot.ID,
+			ItemID:          task.item.ID,
+			Name:            task.item.Name,
+			Type:            task.item.Type,
+			SystemComponent: task.item.SystemComponent,
+			SnapshotID:      snapshot.ID,
 		}
 		if task.databaseName != "" {
 			itemResult.DatabaseName = task.databaseName
