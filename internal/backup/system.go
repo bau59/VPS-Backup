@@ -10,11 +10,13 @@ import (
 )
 
 type SystemStream struct {
-	Name       string
-	Filename   string
-	Kind       string
-	SourcePath string
-	Command    string
+	Name            string
+	Filename        string
+	Kind            string
+	SourcePath      string
+	Command         string
+	Optional        bool
+	PresenceCommand string
 }
 
 func BuildSystemComponentStreams(component string, excludes []string) ([]SystemStream, error) {
@@ -68,14 +70,22 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 		if err != nil {
 			return nil, err
 		}
+		presenceCommand, err := BuildSystemComponentPresenceCommand("/var/lib/open-go-panel/panel.db")
+		if err != nil {
+			return nil, err
+		}
+		files.Optional = true
+		files.PresenceCommand = presenceCommand
 		return []SystemStream{
 			files,
 			{
-				Name:       "Open Go Panel SQLite state",
-				Filename:   "panel-state.sql",
-				Kind:       "system-open-go-panel-database",
-				SourcePath: "/var/lib/open-go-panel/panel.db",
-				Command:    database,
+				Name:            "Open Go Panel SQLite state",
+				Filename:        "panel-state.sql",
+				Kind:            "system-open-go-panel-database",
+				SourcePath:      "/var/lib/open-go-panel/panel.db",
+				Command:         database,
+				Optional:        true,
+				PresenceCommand: presenceCommand,
 			},
 		}, nil
 
@@ -255,6 +265,15 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 	default:
 		return nil, fmt.Errorf("unsupported server component %q", component)
 	}
+}
+
+func BuildSystemComponentPresenceCommand(sourcePath string) (string, error) {
+	sourcePath = path.Clean(strings.TrimSpace(sourcePath))
+	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, string([]byte{0, 10, 13})) {
+		return "", fmt.Errorf("system component presence path must be absolute")
+	}
+	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component backup requires root SSH access' >&2; exit 1; fi; " +
+		"if [ -r " + shellQuote(sourcePath) + " ]; then printf 'present\\n'; else printf 'missing\\n'; fi", nil
 }
 
 func BuildSQLiteDumpCommand(databasePath string) (string, error) {
