@@ -197,6 +197,27 @@ type BackupRunResult struct {
 	Items              []BackupItemResult `json:"items"`
 }
 
+type RestoreItemResult struct {
+	ItemID     string `json:"itemId"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	SnapshotID string `json:"snapshotId"`
+}
+
+type RestoreRunResult struct {
+	ManifestSnapshotID string              `json:"manifestSnapshotId"`
+	ProfileID          string              `json:"profileId"`
+	ProfileName        string              `json:"profileName"`
+	ServerID           string              `json:"serverId"`
+	ServerName         string              `json:"serverName"`
+	StartedAt          time.Time           `json:"startedAt"`
+	CompletedAt        time.Time           `json:"completedAt"`
+	CompletedItems     int                 `json:"completedItems"`
+	TotalItems         int                 `json:"totalItems"`
+	SkippedItems       []string            `json:"skippedItems,omitempty"`
+	Items              []RestoreItemResult `json:"items"`
+}
+
 type BackupManifest struct {
 	Version         int                  `json:"version"`
 	RunID           string               `json:"runId"`
