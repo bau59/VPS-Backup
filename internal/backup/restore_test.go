@@ -3,6 +3,8 @@ package backup
 import (
 	"strings"
 	"testing"
+	"os/exec"
+	"runtime"
 
 	"github.com/bau59/vps-backup/internal/model"
 )
@@ -121,5 +123,51 @@ func TestBuildRestoreCommandDispatch(t *testing.T) {
 	}
 	if !strings.Contains(command, "panel.db.restore") {
 		t.Fatalf("Open Go Panel database restore command is invalid: %s", command)
+	}
+}
+
+func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh syntax validation is not available on Windows")
+	}
+	fileDirectory, err := BuildFileRestoreCommand("/srv/app", "/var/www/app", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileSingle, err := BuildFileRestoreCommand("/srv/source's file.txt", "/var/www/target's file.txt", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mysql, err := BuildDatabaseRestoreCommand(model.DatabaseEngineMySQL, "production`db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	postgres, err := BuildDatabaseRestoreCommand(model.DatabaseEnginePostgreSQL, "production db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlite, err := BuildSQLiteRestoreCommand("/var/lib/open-go-panel/panel.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commands := []string{
+		fileDirectory,
+		fileSingle,
+		mysql,
+		postgres,
+		BuildPostgreSQLGlobalsRestoreCommand(),
+		sqlite,
+		BuildSystemArchiveRestoreCommand("system-caddy"),
+		BuildSystemArchiveRestoreCommand("system-docker"),
+		BuildSystemArchiveRestoreCommand("system-systemd"),
+	}
+	for i, command := range commands {
+		process := exec.Command("sh", "-n")
+		process.Stdin = strings.NewReader(command)
+		if output, err := process.CombinedOutput(); err != nil {
+			t.Fatalf("restore command %d has invalid shell syntax: %v: %s
+%s", i, err, output, command)
+		}
 	}
 }
