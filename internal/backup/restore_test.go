@@ -166,8 +166,7 @@ func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
 		process := exec.Command("sh", "-n")
 		process.Stdin = strings.NewReader(command)
 		if output, err := process.CombinedOutput(); err != nil {
-			t.Fatalf("restore command %d has invalid shell syntax: %v: %s
-%s", i, err, output, command)
+			t.Fatalf("restore command %d has invalid shell syntax: %v: %s\n%s", i, err, output, command)
 		}
 	}
 }
