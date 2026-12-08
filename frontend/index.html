@@ -221,6 +221,22 @@
       <p class="form-error" x-show="browserError" x-text="browserError"></p>
     </section>
   </div>
+
+  <!-- Delete confirmation -->
+  <div class="overlay" x-show="deleteConfirmation" x-transition.opacity @keydown.escape.window="cancelDelete()">
+    <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" @click.outside="cancelDelete()">
+      <div class="modal-head">
+        <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
+        <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
+      </div>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» будет удалён из локальной конфигурации.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>
+        <button type="button" class="button button-warning" @click="confirmDelete()" :disabled="deleteBusy" x-text="deleteBusy ? 'Удаление…' : 'Удалить'"></button>
+      </div>
+    </section>
+  </div>
 </div>
 <script type="module" src="/src/main.js"></script>
 </body>
