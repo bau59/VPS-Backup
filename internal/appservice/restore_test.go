@@ -86,6 +86,12 @@ func TestValidateBackupManifestRejectsTraversalAndWrongProfile(t *testing.T) {
 	if err := validateBackupManifest(profile, base); err == nil {
 		t.Fatal("expected manifest from another profile to be rejected")
 	}
+
+	base.ProfileID = profile.ID
+	base.Items[0].ItemID = "../outside"
+	if err := validateBackupManifest(profile, base); err == nil {
+		t.Fatal("expected unsafe manifest item ID to be rejected")
+	}
 }
 
 func TestRestorePriority(t *testing.T) {
