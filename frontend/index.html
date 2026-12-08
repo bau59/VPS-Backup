@@ -310,7 +310,7 @@
         <code x-text="backupRepositoryStatus?.repositoryPath"></code>
         <p x-show="backupRepositoryStatus?.resticVersion" x-text="'Restic: ' + backupRepositoryStatus?.resticVersion"></p>
         <p x-show="backupRepositoryStatus?.unlocked" x-text="'Снимков в репозитории: ' + backupRepositoryStatus?.snapshotCount"></p>
-        <p x-show="!backupRepositoryStatus?.initialized">При первом запуске здесь будет создан зашифрованный Restic-репозиторий. Выберите пароль и сохраните его в менеджере паролей.</p>
+        <p x-show="!backupRepositoryStatus?.initialized">При первом запуске здесь будет создан зашифрованный Restic-репозиторий. Папка должна быть пустой. Выберите пароль и сохраните его в менеджере паролей.</p>
         <p x-show="backupRepositoryStatus?.initialized && !backupRepositoryStatus?.unlocked">Репозиторий уже существует. Введите его пароль для разблокировки.</p>
       </div>
 
