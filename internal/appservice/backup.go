@@ -31,6 +31,7 @@ type backupTask struct {
 	kind                string
 	filename            string
 	command             string
+	sourcePath          string
 	databaseName        string
 	restoreDatabaseName string
 	engine              string
@@ -217,15 +218,6 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		Items:       []model.BackupItemResult{},
 	}
 
-	for _, item := range profile.Items {
-		if item.Type == model.BackupItemSystem {
-			return result, fmt.Errorf("server component %q is not implemented in the backup engine yet; no data was backed up", systemComponentName(item.SystemComponent))
-		}
-		if item.Type != model.BackupItemFiles && item.Type != model.BackupItemDatabase {
-			return result, fmt.Errorf("unsupported backup item type %q", item.Type)
-		}
-	}
-
 	password, err := s.vault.Get(profile.ID, resticPasswordSecret)
 	if err != nil {
 		return result, fmt.Errorf("Restic repository password is not available in the system keyring")
@@ -317,8 +309,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 			Name:                task.item.Name,
 			Type:                task.item.Type,
 			Kind:                task.kind,
-			SourcePath:          task.item.SourcePath,
+			SourcePath:          firstNonEmpty(task.sourcePath, task.item.SourcePath),
 			RestorePath:         task.item.RestorePath,
+			SystemComponent:     task.item.SystemComponent,
 			DatabaseEngine:      task.engine,
 			DatabaseName:        task.databaseName,
 			RestoreDatabaseName: task.restoreDatabaseName,
@@ -378,6 +371,21 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 				filename: path.Join("items", item.ID, "payload.tar"),
 				command:  command,
 			})
+
+		case model.BackupItemSystem:
+			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, profile.ExcludePatterns)
+			if err != nil {
+				return nil, fmt.Errorf("prepare server component %q: %w", item.Name, err)
+			}
+			for _, stream := range streams {
+				tasks = append(tasks, backupTask{
+					item:       item,
+					kind:       stream.Kind,
+					filename:   path.Join("items", item.ID, stream.Filename),
+					command:    stream.Command,
+					sourcePath: stream.SourcePath,
+				})
+			}
 
 		case model.BackupItemDatabase:
 			databases, err := resolveDatabases(ctx, remote, item)
@@ -489,6 +497,15 @@ func (s *AppService) findServer(serverID string) (model.Server, error) {
 		}
 	}
 	return model.Server{}, fmt.Errorf("server %q was not found", serverID)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func tagValue(tags []string, prefix string) string {
