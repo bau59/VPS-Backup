@@ -129,3 +129,19 @@ func TestBuildSourceTypeCommand(t *testing.T) {
 		t.Fatal("expected relative source path to be rejected")
 	}
 }
+
+func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
+	command := BuildMySQLGlobalsCommand()
+	for _, expected := range []string{
+		"mysql.user",
+		"SHOW CREATE USER",
+		"SHOW GRANTS FOR",
+		"DROP USER IF EXISTS",
+		"debian-sys-maint",
+		"mariadb.sys",
+	} {
+		if !strings.Contains(command, expected) {
+			t.Fatalf("MySQL globals command %q does not contain %q", command, expected)
+		}
+	}
+}
