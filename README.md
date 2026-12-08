@@ -47,7 +47,9 @@ Database discovery and export use the database client access available to the SS
 
 System-component collectors now stream allowlisted server paths for Open Go Panel, applications, Caddy/Nginx, users and groups, OS configuration, systemd, cron, Docker, SSH, firewall and the server filesystem. These collectors require a root SSH account. The Full VPS preset includes Open Go Panel state when the panel is installed and records it as skipped when it is absent. Its SQLite state is exported as a logical SQL stream under a read transaction; the dump deliberately omits the `mcp_connections` rows so restoring a server does not resurrect revoked ChatGPT authorization. Docker configuration, container metadata and volume contents are included, but live volume files are not guaranteed to be application-consistent; use database items for MySQL/MariaDB/PostgreSQL.
 
-Snapshot restore and retention/prune workflows are not implemented yet.
+Restore from a completed manifest is implemented for file items, MySQL/MariaDB/PostgreSQL databases, and the supported system components. A restore targets an explicitly selected root SSH server and requires an in-app confirmation. Database targets are dropped and recreated before import. File and directory targets are replaced with a timestamped pre-restore copy; Open Go Panel SQLite restore also keeps the previous database and WAL/SHM files and rolls back if the service fails to start. Docker is stopped during volume extraction and started afterwards; systemd units are reloaded. SSH, firewall, Caddy and Nginx are not restarted automatically.
+
+A restore applies the entire backup run, not individual selected items. System filesystem archives overwrite files on the target and do not create a full target-side rollback; back up the target server before restoring. Retention/prune policies are not implemented yet.
 
 ## Development prerequisites
 
