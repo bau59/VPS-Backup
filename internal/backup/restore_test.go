@@ -15,7 +15,7 @@ func TestBuildFileRestoreCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		"system component backup requires root SSH access",
+		"system component operation requires root SSH access",
 		"mkdir -p -- '/var/www/app'",
 		"tar --extract --file=- --directory='/var/www/app'",
 	} {
