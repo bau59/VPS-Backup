@@ -18,7 +18,7 @@ Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 - Tailwind CSS 4
 - Vite
 - SSH / SFTP
-- Restic is planned as the backup engine
+- Restic 0.20.0 is bundled into each platform build and checksum-verified during CI
 
 ## Current scope
 
@@ -34,11 +34,18 @@ The initial scaffold includes:
 - Typed profile items for remote files/directories, individual databases and server components, each with an explicit restore destination where applicable.
 - Presets for full VPS recovery and Open Go Panel migration, including database discovery, Caddy/Nginx, users, system configuration, systemd, cron, Docker, SSH and firewall components.
 - Legacy profile paths and target categories are converted to typed items when loaded.
-- Exclude patterns for file backup items.
+- Stream remote file archives and MySQL/MariaDB/PostgreSQL exports over the existing pinned SSH connection directly into Restic stdin; failed remote commands abort the Restic stream.
+- One Restic snapshot per backup item, grouped by profile/server/run tags, plus a completion manifest snapshot containing original sources, restore destinations and item snapshot IDs.
+- Local Restic repository initialization, password storage in the OS keyring, backup history and backup cancellation.
+- Exclude patterns for streamed file items.
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
-Profiles currently store a typed backup plan and restore destinations only. Remote discovery, streaming backup into Restic, snapshot history and restore workflows are not implemented yet. The Open Go Panel preset defines the intended recovery components; it does not yet collect or restore them.
+The first execution stage supports remote file items and MySQL/MariaDB/PostgreSQL database items. Remote exports are streamed directly into the local Restic process; no SQL dump files are written to the VPS. Each successful run ends with a manifest snapshot so incomplete runs are not presented as complete. MySQL/MariaDB exports use single-transaction mode and therefore provide a consistent point-in-time dump for InnoDB tables; non-transactional tables do not receive that guarantee.
+
+Database discovery and export use the database client access available to the SSH account (for example, MySQL socket authentication or its local client option file; PostgreSQL peer access as the postgres OS account when SSH is root). Separate database credentials are not configured in the app yet.
+
+System-component collection (including Open Go Panel, Caddy, users, Docker and OS configuration), snapshot retention policies and restore workflows are the next implementation stages. The Open Go Panel preset currently describes the intended recovery set and is deliberately rejected by the backup runner until all its collectors are implemented; it will not silently create an incomplete server backup.
 
 ## Development prerequisites
 
