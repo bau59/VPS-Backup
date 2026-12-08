@@ -157,6 +157,19 @@ func (s *AppService) SaveServer(input model.ServerInput) (model.Server, error) {
 		}
 	}
 
+	if previous != nil {
+		if input.AuthMethod == model.AuthPassword && previous.AuthMethod == model.AuthPrivateKey {
+			if err := s.vault.Delete(input.ID, "key-passphrase"); err != nil {
+				return model.Server{}, err
+			}
+		}
+		if input.AuthMethod == model.AuthPrivateKey && previous.AuthMethod == model.AuthPassword {
+			if err := s.vault.Delete(input.ID, "password"); err != nil {
+				return model.Server{}, err
+			}
+		}
+	}
+
 	now := time.Now().UTC()
 	createdAt := now
 	if previous != nil {
