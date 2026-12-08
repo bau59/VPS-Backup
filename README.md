@@ -30,6 +30,7 @@ The initial scaffold includes:
 - Local server and backup-profile configuration.
 - SFTP directory browser for selecting remote paths.
 - Reusable, server-independent backup profiles with presets for full VPS, Open Go Panel, web projects, databases and custom files.
+- A separate local backup destination directory selected on the user's computer for each profile.
 - Backup target selection for applications, databases, users, system configuration, Docker, Caddy/Nginx, Open Go Panel and arbitrary paths.
 - Include paths and exclude patterns in reusable backup profiles.
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
