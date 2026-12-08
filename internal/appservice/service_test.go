@@ -72,6 +72,102 @@ func TestSaveProfileNormalizesPaths(t *testing.T) {
 	}
 }
 
+func TestSaveProfileNormalizesTypedItemsAndDerivesTargets(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	profile, err := service.SaveProfile(model.Profile{
+		Name:        "site",
+		Preset:      model.ProfilePresetCustom,
+		StoragePath: t.TempDir(),
+		Items: []model.BackupItem{
+			{
+				Type:        model.BackupItemFiles,
+				SourcePath:  "/srv/site/",
+				RestorePath: "/var/www/site/",
+			},
+			{
+				Type:           model.BackupItemDatabase,
+				DatabaseEngine: model.DatabaseEngineMySQL,
+				DatabaseName:   "site_db",
+			},
+			{
+				Type:            model.BackupItemSystem,
+				SystemComponent: model.SystemComponentCaddy,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if len(profile.Items) != 3 {
+		t.Fatalf("Items count = %d, want 3", len(profile.Items))
+	}
+	if profile.Items[0].SourcePath != "/srv/site" || profile.Items[0].RestorePath != "/var/www/site" {
+		t.Fatalf("file paths were not normalized: %#v", profile.Items[0])
+	}
+	if profile.Items[1].RestoreDatabaseName != "site_db" {
+		t.Fatalf("RestoreDatabaseName = %q, want source database name", profile.Items[1].RestoreDatabaseName)
+	}
+	if profile.Items[2].Name != "Caddy" {
+		t.Fatalf("system item name = %q, want Caddy", profile.Items[2].Name)
+	}
+	wantTargets := []string{model.BackupTargetFiles, model.BackupTargetDatabases, model.BackupTargetWebServer}
+	if !reflect.DeepEqual(profile.Targets, wantTargets) {
+		t.Fatalf("Targets = %#v, want %#v", profile.Targets, wantTargets)
+	}
+	for _, item := range profile.Items {
+		if item.ID == "" {
+			t.Fatal("backup item ID was not generated")
+		}
+	}
+}
+
+func TestSaveProfileRejectsInvalidBackupItem(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	tests := []struct {
+		name string
+		item model.BackupItem
+	}{
+		{
+			name: "relative source path",
+			item: model.BackupItem{Type: model.BackupItemFiles, SourcePath: "relative", RestorePath: "/restore"},
+		},
+		{
+			name: "relative restore path",
+			item: model.BackupItem{Type: model.BackupItemFiles, SourcePath: "/source", RestorePath: "relative"},
+		},
+		{
+			name: "unknown database engine",
+			item: model.BackupItem{Type: model.BackupItemDatabase, DatabaseEngine: "sqlite", DatabaseName: "app"},
+		},
+		{
+			name: "unknown system component",
+			item: model.BackupItem{Type: model.BackupItemSystem, SystemComponent: "unknown"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := service.SaveProfile(model.Profile{
+				Name:        "invalid",
+				StoragePath: t.TempDir(),
+				Items:       []model.BackupItem{test.item},
+			})
+			if err == nil {
+				t.Fatal("expected backup item validation error")
+			}
+		})
+	}
+}
+
 func TestSaveProfileRejectsRelativePaths(t *testing.T) {
 	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil {
