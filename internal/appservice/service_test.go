@@ -187,6 +187,33 @@ func TestSaveProfileRejectsRelativePaths(t *testing.T) {
 }
 
 
+func TestSaveProfilesCannotShareStorageDirectory(t *testing.T) {
+	storageDir := t.TempDir()
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	_, err = service.SaveProfile(model.Profile{
+		Name:        "first",
+		StoragePath: storageDir,
+		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/first"}},
+	})
+	if err != nil {
+		t.Fatalf("save first profile: %v", err)
+	}
+
+	_, err = service.SaveProfile(model.Profile{
+		Name:        "second",
+		StoragePath: storageDir,
+		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/second"}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "already assigned") {
+		t.Fatalf("SaveProfile() error = %v, want shared storage directory error", err)
+	}
+}
+
 func TestSaveProfileRequiresStorageDirectory(t *testing.T) {
 	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil {
