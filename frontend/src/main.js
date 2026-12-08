@@ -203,7 +203,7 @@ Alpine.data("app", () => ({
         databaseEngine: "auto", databaseName: "", restoreDatabaseName: ""
       };
     }
-    return { id: "", name: "", type: "system", name: "Системный компонент", systemComponent: "system" };
+    return { id: "", name: "Системный компонент", type: "system", systemComponent: "system" };
   },
 
   addBackupItem(type) {
