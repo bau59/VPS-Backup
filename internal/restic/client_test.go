@@ -109,6 +109,9 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	if !containsTestTag(snapshots[0].Tags, "test") {
 		t.Fatalf("snapshot tags = %#v, want test", snapshots[0].Tags)
 	}
+	if snapshots[0].Hostname != "test-server" {
+		t.Fatalf("snapshot hostname = %q, want test-server", snapshots[0].Hostname)
+	}
 }
 
 func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
