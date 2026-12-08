@@ -41,8 +41,19 @@ Alpine.data("app", () => ({
   historyModalOpen: false,
   historyBusy: false,
   historyError: "",
+  historyProfileId: "",
   historyProfileName: "",
   historySnapshots: [],
+  restoreModalOpen: false,
+  restoreBusy: false,
+  restoreError: "",
+  restoreManifest: null,
+  restoreSnapshot: null,
+  restoreProfileId: "",
+  restoreProfileName: "",
+  restoreServerId: "",
+  restoreConfirmed: false,
+  restoreResult: null,
 
   async init() {
     try {
@@ -399,6 +410,7 @@ Alpine.data("app", () => ({
   },
 
   async openBackupHistory(profile) {
+    this.historyProfileId = profile.id;
     this.historyProfileName = profile.name;
     this.historySnapshots = [];
     this.historyError = "";
@@ -411,6 +423,69 @@ Alpine.data("app", () => ({
     } finally {
       this.historyBusy = false;
     }
+  },
+
+  async openRestore(snapshot) {
+    this.restoreSnapshot = snapshot;
+    this.restoreProfileId = this.historyProfileId;
+    this.restoreProfileName = this.historyProfileName;
+    this.restoreServerId = this.servers[0]?.id || "";
+    this.restoreManifest = null;
+    this.restoreError = "";
+    this.restoreResult = null;
+    this.restoreConfirmed = false;
+    this.restoreBusy = true;
+    this.restoreModalOpen = true;
+    try {
+      this.restoreManifest = await AppService.GetBackupRunManifest(
+        this.restoreProfileId,
+        snapshot.id
+      );
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    } finally {
+      this.restoreBusy = false;
+    }
+  },
+
+  async runRestore() {
+    this.restoreError = "";
+    if (!this.restoreConfirmed) {
+      this.restoreError = "Подтвердите перезапись данных на целевом сервере.";
+      return;
+    }
+    if (!this.restoreServerId) {
+      this.restoreError = "Выберите целевой сервер.";
+      return;
+    }
+
+    this.restoreBusy = true;
+    this.restoreResult = null;
+    try {
+      this.restoreResult = await AppService.RestoreBackupRun(
+        this.restoreServerId,
+        this.restoreProfileId,
+        this.restoreSnapshot.id
+      );
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    } finally {
+      this.restoreBusy = false;
+    }
+  },
+
+  async cancelRestore() {
+    if (!this.restoreBusy) return;
+    try {
+      await AppService.CancelRestore();
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    }
+  },
+
+  closeRestore() {
+    if (this.restoreBusy) return;
+    this.restoreModalOpen = false;
   },
 
   formatDateTime(value) {
