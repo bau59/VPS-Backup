@@ -279,6 +279,40 @@ func TestGetProfilesProvidesDefaultsForLegacyProfile(t *testing.T) {
 	}
 }
 
+func TestGetProfilesConvertsLegacyTargetsToItems(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertProfile(model.Profile{
+		ID:           "legacy-profile",
+		Name:         "legacy",
+		Targets:      []string{model.BackupTargetDatabases, model.BackupTargetWebServer},
+		IncludePaths: []string{"/srv/site"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := &AppService{store: store, vault: securestore.New()}
+
+	profiles, err := service.GetProfiles()
+	if err != nil {
+		t.Fatalf("GetProfiles() error = %v", err)
+	}
+	if len(profiles) != 1 {
+		t.Fatalf("profiles count = %d, want 1", len(profiles))
+	}
+	items := profiles[0].Items
+	if len(items) != 4 {
+		t.Fatalf("legacy items count = %d, want 4: %#v", len(items), items)
+	}
+	if items[0].Type != model.BackupItemFiles || items[0].SourcePath != "/srv/site" || items[0].RestorePath != "/srv/site" {
+		t.Fatalf("legacy file item was not migrated: %#v", items[0])
+	}
+	if !hasDatabaseItem(items) || !hasSystemComponent(items, model.SystemComponentCaddy) {
+		t.Fatalf("legacy targets were not converted: %#v", items)
+	}
+}
+
 func TestGetProfileOptionsIncludesOpenGoPanelPreset(t *testing.T) {
 	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil {
