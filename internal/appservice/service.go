@@ -563,6 +563,9 @@ func (s *AppService) DeleteProfile(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("profile ID is required")
 	}
+	if err := s.vault.Delete(id, resticPasswordSecret); err != nil {
+		return fmt.Errorf("delete saved Restic password: %w", err)
+	}
 	return s.store.DeleteProfile(id)
 }
 
