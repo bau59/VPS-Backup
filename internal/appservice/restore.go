@@ -226,7 +226,7 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 			}
 			continue
 		}
-		if strings.TrimSpace(item.ItemID) == "" || !validManifestSnapshotID(item.SnapshotID) {
+		if !validManifestItemID(item.ItemID) || !validManifestSnapshotID(item.SnapshotID) {
 			return fmt.Errorf("manifest item %q has an invalid item or snapshot ID", item.Name)
 		}
 		if !validManifestFilename(item.Filename) {
@@ -283,6 +283,19 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 		}
 	}
 	return nil
+}
+
+func validManifestItemID(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		if !((char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '-' || char == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func validManifestSnapshotID(value string) bool {
