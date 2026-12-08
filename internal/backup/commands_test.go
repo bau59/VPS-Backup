@@ -1,0 +1,122 @@
+package backup
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/bau59/vps-backup/internal/model"
+)
+
+func TestBuildTarCommandQuotesSourceAndExcludes(t *testing.T) {
+	command, err := BuildTarCommand("/srv/site with spaces", []string{"cache/", "*.log", "a'b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		"''/srv/site with spaces'".replace("''", ""),
+		"--exclude=cache/",
+		"--exclude=*.log",
+		"--exclude=a'b",
+		"--directory=/srv/site with spaces",
+	} {
+		if !strings.Contains(command, expected) {
+			t.Fatalf("tar command %q does not contain %q", command, expected)
+		}
+	}
+	if !strings.Contains(command, `'"'"'`) {
+		t.Fatalf("single quote in source command was not escaped: %s", command)
+	}
+}
+
+func TestBuildTarCommandExcludesVirtualFilesystemsForRoot(t *testing.T) {
+	command, err := BuildTarCommand("/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, excluded := range []string{"./proc", "./sys", "./dev", "./run", "./tmp", "./var/tmp"} {
+		if !strings.Contains(command, excluded) {
+			t.Fatalf("root tar command does not exclude %s: %s", excluded, command)
+		}
+	}
+}
+
+func TestBuildTarCommandRejectsRelativePathAndInvalidExclude(t *testing.T) {
+	if _, err := BuildTarCommand("relative", nil); err == nil {
+		t.Fatal("expected relative path error")
+	}
+	if _, err := BuildTarCommand("/srv/site", []string{"bad
+pattern"}); err == nil {
+		t.Fatal("expected invalid exclude pattern error")
+	}
+}
+
+func TestBuildDatabaseCommands(t *testing.T) {
+	mysql, err := BuildDatabaseDumpCommand(model.DatabaseEngineMySQL, "production db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"mysqldump", "--single-transaction", "--routines", "--triggers", "--events", "'production db'"} {
+		if !strings.Contains(mysql, expected) {
+			t.Fatalf("MySQL command %q does not contain %q", mysql, expected)
+		}
+	}
+
+	postgres, err := BuildDatabaseDumpCommand(model.DatabaseEnginePostgreSQL, "production db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"pg_dump", "--format=custom", "--no-owner", "--no-acl", "--dbname='production db'", "runuser -u postgres"} {
+		if !strings.Contains(postgres, expected) {
+			t.Fatalf("PostgreSQL command %q does not contain %q", postgres, expected)
+		}
+	}
+}
+
+func TestBuildDatabaseListCommands(t *testing.T) {
+	mysql, err := BuildDatabaseListCommand(model.DatabaseEngineMySQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(mysql, "INFORMATION_SCHEMA.SCHEMATA") ||
+		!strings.Contains(mysql, "performance_schema") ||
+		!strings.Contains(mysql, "mysql") {
+		t.Fatalf("unexpected MySQL database discovery command: %s", mysql)
+	}
+
+	postgres, err := BuildDatabaseListCommand(model.DatabaseEnginePostgreSQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(postgres, "pg_database") || !strings.Contains(postgres, "datistemplate = false") {
+		t.Fatalf("unexpected PostgreSQL database discovery command: %s", postgres)
+	}
+}
+
+func TestParseDatabaseList(t *testing.T) {
+	names, available := ParseDatabaseList("app
+mysql
+app
+")
+	if !available {
+		t.Fatal("database client should be marked available")
+	}
+	if len(names) != 2 || names[0] != "app" || names[1] != "mysql" {
+		t.Fatalf("unexpected database names: %#v", names)
+	}
+
+	names, available = ParseDatabaseList(noDatabaseClient + "
+")
+	if available || len(names) != 0 {
+		t.Fatalf("missing client result = %#v, %v", names, available)
+	}
+}
+
+func TestBuildDatabaseDumpCommandRejectsInvalidName(t *testing.T) {
+	if _, err := BuildDatabaseDumpCommand(model.DatabaseEngineMySQL, "bad
+name"); err == nil {
+		t.Fatal("expected invalid database name error")
+	}
+	if _, err := BuildDatabaseDumpCommand("unknown", "db"); err == nil {
+		t.Fatal("expected unsupported database engine error")
+	}
+}
