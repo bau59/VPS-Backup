@@ -1,7 +1,6 @@
 package restic
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -142,7 +141,7 @@ func (c *Client) BackupStream(
 		return Snapshot{}, fmt.Errorf("Restic snapshot host is required")
 	}
 
-	args := []string{"backup", "--json", "--quiet", "--host", host, "--stdin", "--stdin-filename", filepath.ToSlash(filename)}
+	args := []string{"backup", "--json", "--host", host, "--stdin", "--stdin-filename", filepath.ToSlash(filename)}
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)
 		if tag == "" || strings.ContainsAny(tag, string([]byte{0, 13, 10})) {
@@ -156,7 +155,8 @@ func (c *Client) BackupStream(
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("open Restic stdin: %w", err)
 	}
-	var stdout, stderr limitedBuffer
+	var stdout backupOutput
+	var stderr limitedBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
@@ -187,7 +187,7 @@ func (c *Client) BackupStream(
 		return Snapshot{}, commandError("backup", err, stderr.String())
 	}
 
-	snapshot, err := parseBackupSnapshot(stdout.Bytes())
+	snapshot, err := stdout.Snapshot()
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -232,37 +232,75 @@ func commandError(operation string, err error, stderr string) error {
 }
 
 func parseBackupSnapshot(output []byte) (Snapshot, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(output))
-	scanner.Buffer(make([]byte, 4096), outputLimit)
-	var snapshot Snapshot
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+	var result backupOutput
+	if _, err := result.Write(output); err != nil {
+		return Snapshot{}, err
+	}
+	return result.Snapshot()
+}
+
+type backupOutput struct {
+	pending    []byte
+	snapshotID string
+	parseErr   error
+}
+
+func (w *backupOutput) Write(value []byte) (int, error) {
+	originalLength := len(value)
+	if w.parseErr != nil {
+		return originalLength, nil
+	}
+	w.pending = append(w.pending, value...)
+	for {
+		index := bytes.IndexByte(w.pending, '\n')
+		if index < 0 {
+			if len(w.pending) > outputLimit {
+				w.parseErr = fmt.Errorf("Restic JSON output line exceeds %d bytes", outputLimit)
+				w.pending = nil
+			}
+			break
 		}
-		var event struct {
-			MessageType string `json:"message_type"`
-			SnapshotID  string `json:"snapshot_id"`
-		}
-		if err := json.Unmarshal([]byte(line), &event); err != nil {
-			continue
-		}
-		if event.SnapshotID != "" {
-			snapshot.ID = event.SnapshotID
+		line := bytes.TrimSpace(w.pending[:index])
+		w.pending = append(w.pending[:0], w.pending[index+1:]...)
+		w.parseLine(line)
+		if w.parseErr != nil {
+			w.pending = nil
+			break
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return Snapshot{}, fmt.Errorf("read Restic backup result: %w", err)
+	return originalLength, nil
+}
+
+func (w *backupOutput) parseLine(line []byte) {
+	if len(line) == 0 {
+		return
 	}
-	if snapshot.ID == "" {
+	var event struct {
+		SnapshotID string `json:"snapshot_id"`
+	}
+	if err := json.Unmarshal(line, &event); err != nil {
+		return
+	}
+	if event.SnapshotID != "" {
+		w.snapshotID = event.SnapshotID
+	}
+}
+
+func (w *backupOutput) Snapshot() (Snapshot, error) {
+	if w.parseErr != nil {
+		return Snapshot{}, fmt.Errorf("read Restic backup result: %w", w.parseErr)
+	}
+	if len(w.pending) > 0 {
+		w.parseLine(bytes.TrimSpace(w.pending))
+	}
+	if w.snapshotID == "" {
 		return Snapshot{}, fmt.Errorf("Restic completed without returning a snapshot ID")
 	}
-	if len(snapshot.ID) > 8 {
-		snapshot.ShortID = snapshot.ID[:8]
-	} else {
-		snapshot.ShortID = snapshot.ID
+	shortID := w.snapshotID
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
 	}
-	return snapshot, nil
+	return Snapshot{ID: w.snapshotID, ShortID: shortID}, nil
 }
 
 type limitedBuffer struct {
