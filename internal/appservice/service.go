@@ -92,6 +92,7 @@ func (s *AppService) GetProfileOptions() model.ProfileOptions {
 	}
 	fullServerItems := []model.BackupItem{
 		databaseBackupItem(),
+		systemBackupItem(model.SystemComponentOpenGoPanel),
 		systemBackupItem(model.SystemComponentServerFiles),
 		systemBackupItem(model.SystemComponentUsers),
 		systemBackupItem(model.SystemComponentSystem),
