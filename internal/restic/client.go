@@ -126,6 +126,7 @@ func (c *Client) Check(ctx context.Context) error {
 func (c *Client) BackupStream(
 	ctx context.Context,
 	filename string,
+	host string,
 	tags []string,
 	stream func(io.Writer) error,
 ) (Snapshot, error) {
@@ -136,8 +137,12 @@ func (c *Client) BackupStream(
 	if stream == nil {
 		return Snapshot{}, fmt.Errorf("backup stream source is required")
 	}
+	host = strings.TrimSpace(host)
+	if host == "" || strings.ContainsAny(host, string([]byte{0, 13, 10})) {
+		return Snapshot{}, fmt.Errorf("Restic snapshot host is required")
+	}
 
-	args := []string{"backup", "--json", "--quiet", "--stdin", "--stdin-filename", filepath.ToSlash(filename)}
+	args := []string{"backup", "--json", "--quiet", "--host", host, "--stdin", "--stdin-filename", filepath.ToSlash(filename)}
 	for _, tag := range tags {
 		tag = strings.TrimSpace(tag)
 		if tag == "" || strings.ContainsAny(tag, string([]byte{0, 13, 10})) {
