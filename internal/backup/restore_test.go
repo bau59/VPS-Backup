@@ -16,8 +16,10 @@ func TestBuildFileRestoreCommand(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"system component operation requires root SSH access",
-		"mkdir -p -- '/var/www/app'",
-		"tar --extract --file=- --directory='/var/www/app'",
+		"mkdir -p -- '/var/www'",
+		"mktemp -d",
+		"tar --extract --file=- --directory=\\"$tmp\\"",
+		"pre-restore",
 	} {
 		if !strings.Contains(directoryCommand, expected) {
 			t.Fatalf("directory restore command %q does not contain %q", directoryCommand, expected)
