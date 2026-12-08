@@ -78,7 +78,7 @@ func TestBuildDatabaseListCommands(t *testing.T) {
 		!strings.Contains(mysql, "performance_schema") ||
 		!strings.Contains(mysql, "mysqladmin") ||
 		!strings.Contains(mysql, "mariadb-admin") ||
-		!strings.Contains(mysql, "'sys','mysql'") {
+		!strings.Contains(mysql, "mysql'\\\"'\\\"')") {
 		t.Fatalf("unexpected MySQL database discovery command: %s", mysql)
 	}
 
