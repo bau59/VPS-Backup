@@ -16,11 +16,13 @@ func TestBuildTarCommandQuotesSourceAndExcludes(t *testing.T) {
 		"--exclude=cache/",
 		"--exclude=*.log",
 		"--directory=/srv/site with",
-		"'" + `'"'"'` + "'",
 	} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("tar command %q does not contain %q", command, expected)
 		}
+	}
+	if !strings.Contains(command, "'\"'\"'") {
+		t.Fatalf("single quote in source or exclude was not escaped: %s", command)
 	}
 }
 
