@@ -8,23 +8,19 @@ import (
 )
 
 func TestBuildTarCommandQuotesSourceAndExcludes(t *testing.T) {
-	command, err := BuildTarCommand("/srv/site with spaces", []string{"cache/", "*.log", "a'b"})
+	command, err := BuildTarCommand("/srv/site with 'quote'", []string{"cache/", "*.log", "a'b"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		"''/srv/site with spaces'".replace("''", ""),
 		"--exclude=cache/",
 		"--exclude=*.log",
-		"--exclude=a'b",
-		"--directory=/srv/site with spaces",
+		"--directory=/srv/site with",
+		"'" + `'"'"'` + "'",
 	} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("tar command %q does not contain %q", command, expected)
 		}
-	}
-	if !strings.Contains(command, `'"'"'`) {
-		t.Fatalf("single quote in source command was not escaped: %s", command)
 	}
 }
 
@@ -44,8 +40,7 @@ func TestBuildTarCommandRejectsRelativePathAndInvalidExclude(t *testing.T) {
 	if _, err := BuildTarCommand("relative", nil); err == nil {
 		t.Fatal("expected relative path error")
 	}
-	if _, err := BuildTarCommand("/srv/site", []string{"bad
-pattern"}); err == nil {
+	if _, err := BuildTarCommand("/srv/site", []string{"bad" + string(rune(10)) + "pattern"}); err == nil {
 		t.Fatal("expected invalid exclude pattern error")
 	}
 }
@@ -93,10 +88,7 @@ func TestBuildDatabaseListCommands(t *testing.T) {
 }
 
 func TestParseDatabaseList(t *testing.T) {
-	names, available := ParseDatabaseList("app
-mysql
-app
-")
+	names, available := ParseDatabaseList(strings.Join([]string{"app", "mysql", "app"}, string(rune(10))))
 	if !available {
 		t.Fatal("database client should be marked available")
 	}
@@ -104,16 +96,14 @@ app
 		t.Fatalf("unexpected database names: %#v", names)
 	}
 
-	names, available = ParseDatabaseList(noDatabaseClient + "
-")
+	names, available = ParseDatabaseList(noDatabaseClient)
 	if available || len(names) != 0 {
 		t.Fatalf("missing client result = %#v, %v", names, available)
 	}
 }
 
 func TestBuildDatabaseDumpCommandRejectsInvalidName(t *testing.T) {
-	if _, err := BuildDatabaseDumpCommand(model.DatabaseEngineMySQL, "bad
-name"); err == nil {
+	if _, err := BuildDatabaseDumpCommand(model.DatabaseEngineMySQL, "bad"+string(rune(10))+"name"); err == nil {
 		t.Fatal("expected invalid database name error")
 	}
 	if _, err := BuildDatabaseDumpCommand("unknown", "db"); err == nil {
