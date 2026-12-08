@@ -273,7 +273,7 @@ func BuildSystemComponentPresenceCommand(sourcePath string) (string, error) {
 	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, string([]byte{0, 10, 13})) {
 		return "", fmt.Errorf("system component presence path must be absolute")
 	}
-	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component backup requires root SSH access' >&2; exit 1; fi; " +
+	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; " +
 		"if [ -r " + shellQuote(sourcePath) + " ]; then printf 'present\\n'; else printf 'missing\\n'; fi", nil
 }
 
@@ -287,7 +287,7 @@ func BuildSQLiteDumpCommand(databasePath string) (string, error) {
 		"; c=sqlite3.connect('file:'+p+'?mode=ro',uri=True); c.execute('BEGIN'); " +
 		"sys.stdout.writelines(line+'\\n' for line in c.iterdump() " +
 		"if not line.startswith('INSERT INTO \"mcp_connections\"')); c.close()"
-	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component backup requires root SSH access' >&2; exit 1; fi; " +
+	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; " +
 		"if [ ! -r " + shellQuote(databasePath) + " ]; then echo 'SQLite database is missing or unreadable: " + databasePath + "' >&2; exit 1; fi; " +
 		"exec python3 -c " + shellQuote(script), nil
 }
@@ -310,7 +310,7 @@ func buildSystemTarCommand(paths, excludes []string, allowEmpty bool) (string, e
 	}
 
 	var command strings.Builder
-	command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then echo 'system component backup requires root SSH access' >&2; exit 1; fi; ")
+	command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; ")
 	command.WriteString("cd / || exit 1; set --; for path in ")
 	command.WriteString(strings.Join(paths, " "))
 	command.WriteString("; do if [ -e \"/$path\" ] || [ -L \"/$path\" ]; then set -- \"$@\" \"$path\"; fi; done; ")
@@ -344,5 +344,5 @@ func absolutePaths(paths []string) []string {
 }
 
 func requireRoot(command string) string {
-	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component backup requires root SSH access' >&2; exit 1; fi; " + command
+	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; " + command
 }
