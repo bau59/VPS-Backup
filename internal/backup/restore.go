@@ -16,10 +16,14 @@ func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
 
 	case model.BackupItemDatabase:
 		if item.Kind == "database-globals" {
-			if item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
-				return "", fmt.Errorf("database globals restore only supports PostgreSQL")
+			switch item.DatabaseEngine {
+			case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
+				return BuildMySQLGlobalsRestoreCommand(), nil
+			case model.DatabaseEnginePostgreSQL:
+				return BuildPostgreSQLGlobalsRestoreCommand(), nil
+			default:
+				return "", fmt.Errorf("unsupported database globals engine %q", item.DatabaseEngine)
 			}
-			return BuildPostgreSQLGlobalsRestoreCommand(), nil
 		}
 		return BuildDatabaseRestoreCommand(item.DatabaseEngine, item.RestoreDatabaseName)
 
@@ -106,6 +110,12 @@ func BuildDatabaseRestoreCommand(engine, databaseName string) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported database engine %q", engine)
 	}
+}
+
+func BuildMySQLGlobalsRestoreCommand() string {
+	return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
+		"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
+		"else echo 'mysql or mariadb client is required' >&2; exit 127; fi; exec \"$client\""
 }
 
 func BuildPostgreSQLGlobalsRestoreCommand() string {
