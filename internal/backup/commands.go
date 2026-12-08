@@ -65,11 +65,15 @@ func BuildDatabaseListCommand(engine string) (string, error) {
 		return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
 			"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
 			"else printf '" + noDatabaseClient + "\\n'; exit 0; fi; " +
+			"if command -v mariadb-admin >/dev/null 2>&1; then admin=mariadb-admin; " +
+			"elif command -v mysqladmin >/dev/null 2>&1; then admin=mysqladmin; else admin=; fi; " +
+			"if [ -n \"$admin\" ] && ! \"$admin\" ping --silent >/dev/null 2>&1; then printf '" + noDatabaseClient + "\\n'; exit 0; fi; " +
 			"\"$client\" --batch --skip-column-names -e " + shellQuote(query), nil
 
 	case model.DatabaseEnginePostgreSQL:
 		query := "SELECT datname FROM pg_database WHERE datistemplate = false AND datallowconn = true ORDER BY datname"
-		command := "psql -X -A -t -q -c " + shellQuote(query)
+		command := "if command -v pg_isready >/dev/null 2>&1 && ! pg_isready -q; then printf '" + noDatabaseClient + "\\n'; exit 0; fi; " +
+			"psql -X -A -t -q -c " + shellQuote(query)
 		return postgresUserCommand(command, "psql", true), nil
 
 	default:
