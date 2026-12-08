@@ -51,11 +51,18 @@ func BuildFileRestoreCommand(sourcePath, restorePath string, sourceIsDir bool) (
 	}
 
 	if sourceIsDir {
-		return requireRoot(
-			"mkdir -p -- "+shellQuote(restorePath)+" && "+
-				"exec tar --extract --file=- --directory="+shellQuote(restorePath)+
-				" --numeric-owner --same-owner --same-permissions --acls --xattrs",
-		), nil
+		parent := path.Dir(restorePath)
+		tempPattern := path.Join(parent, ".vps-backup-restore.XXXXXX")
+		var command strings.Builder
+		command.WriteString(requireRoot("mkdir -p -- " + shellQuote(parent) + " || exit 1; "))
+		command.WriteString("tmp=$(mktemp -d " + shellQuote(tempPattern) + ") || exit 1; ")
+		command.WriteString("if ! tar --extract --file=- --directory=\"$tmp\" --numeric-owner --same-owner --same-permissions --acls --xattrs; then rm -rf -- \"$tmp\"; exit 1; fi; ")
+		command.WriteString("backup=" + shellQuote(restorePath+".pre-restore.") + "$(date +%s).$; ")
+		command.WriteString("if [ -e " + shellQuote(restorePath) + " ] || [ -L " + shellQuote(restorePath) + " ]; then mv -- " + shellQuote(restorePath) + " \"$backup\" || { rm -rf -- \"$tmp\"; exit 1; }; fi; ")
+		command.WriteString("if ! mv -- \"$tmp\" " + shellQuote(restorePath) + "; then ")
+		command.WriteString("if [ -e \"$backup\" ] || [ -L \"$backup\" ]; then mv -- \"$backup\" " + shellQuote(restorePath) + "; fi; ")
+		command.WriteString("rm -rf -- \"$tmp\"; exit 1; fi")
+		return command.String(), nil
 	}
 
 	parent := path.Dir(restorePath)
@@ -123,14 +130,12 @@ func BuildSQLiteRestoreCommand(databasePath string) (string, error) {
 	command.WriteString("rm -f -- " + shellQuote(tempPath) + "; ")
 	command.WriteString("if ! python3 -c " + shellQuote(script) + "; then rm -f -- " + shellQuote(tempPath) + "; systemctl start open-go-panel.service >/dev/null 2>&1 || true; systemctl start open-go-panel-mcp.service >/dev/null 2>&1 || true; exit 1; fi; ")
 	command.WriteString("stamp=$(date +%s).$$; ")
-	command.WriteString("for suffix in '' '-wal' '-shm'; do if [ -e " + shellQuote(databasePath) + "$suffix ]; then mv -- " +
-		shellQuote(databasePath) + "$suffix " + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix || exit 1; fi; done; ")
-	command.WriteString("if ! mv -- " + shellQuote(tempPath) + " " + shellQuote(databasePath) + "; then ")
-	command.WriteString("for suffix in '' '-wal' '-shm'; do old=" + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; if [ -e \"$old\" ]; then mv -- \"$old\" " + shellQuote(databasePath) + "$suffix; fi; done; ")
-	command.WriteString("systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
-	command.WriteString("if ! systemctl start open-go-panel.service; then rm -f -- " + shellQuote(databasePath) + "; ")
-	command.WriteString("for suffix in '' '-wal' '-shm'; do old=" + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; if [ -e \"$old\" ]; then mv -- \"$old\" " + shellQuote(databasePath) + "$suffix; fi; done; ")
-	command.WriteString("systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
+	command.WriteString("restore_old() { for suffix in '' '-wal' '-shm'; do old=" + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; if [ -e \"$old\" ] || [ -L \"$old\" ]; then mv -- \"$old\" " + shellQuote(databasePath) + "$suffix || return 1; fi; done; }; ")
+	command.WriteString("for suffix in '' '-wal' '-shm'; do if [ -e " + shellQuote(databasePath) + "$suffix ] || [ -L " + shellQuote(databasePath) + "$suffix ]; then ")
+	command.WriteString("if ! mv -- " + shellQuote(databasePath) + "$suffix " + shellQuote(databasePath+".pre-restore.") + "$stamp$suffix; then restore_old; systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; fi; done; ")
+	command.WriteString("if ! mv -- " + shellQuote(tempPath) + " " + shellQuote(databasePath) + "; then restore_old; systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
+	command.WriteString("if ! systemctl start open-go-panel.service; then rm -f -- " + shellQuote(databasePath) + " " + shellQuote(databasePath+"-wal") + " " + shellQuote(databasePath+"-shm") + "; ")
+	command.WriteString("restore_old; systemctl start open-go-panel.service >/dev/null 2>&1 || true; exit 1; fi; ")
 	command.WriteString("systemctl start open-go-panel-mcp.service >/dev/null 2>&1 || true")
 	return command.String(), nil
 }
