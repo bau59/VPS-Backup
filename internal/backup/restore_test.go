@@ -18,7 +18,7 @@ func TestBuildFileRestoreCommand(t *testing.T) {
 		"system component operation requires root SSH access",
 		"mkdir -p -- '/var/www'",
 		"mktemp -d",
-		"tar --extract --file=- --directory=\\"$tmp\\"",
+		"tar --extract --file=- --directory=\"$tmp\"",
 		"pre-restore",
 	} {
 		if !strings.Contains(directoryCommand, expected) {
