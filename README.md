@@ -80,6 +80,27 @@ SSH passwords and key passphrases are stored separately through the operating sy
 
 SSH host keys are pinned by SHA-256 fingerprint. The first connection displays the observed fingerprint and requires explicit user approval. A changed fingerprint blocks the connection until the user verifies and explicitly replaces it.
 
+## Installation
+
+### macOS
+
+Download the DMG that matches the Mac:
+
+- Apple Silicon (M1/M2/M3/M4): `vps-backup-macos-arm64.dmg`
+- Intel: `vps-backup-macos-amd64.dmg`
+
+Open the DMG and drag `VPS Backup.app` to `Applications`. To update, quit VPS Backup, open the new DMG and replace the existing app. Do not uninstall the previous version first.
+
+The app keeps its configuration in the macOS user configuration directory (`~/Library/Application Support/vps-backup/config.json`) and credentials in Keychain. Replacing the app does not remove either.
+
+ZIP files contain the same `.app` bundle for users who prefer an archive.
+
+The macOS builds are ad-hoc signed, not Developer ID signed or notarized. macOS may still show a Gatekeeper warning. For first launch, use Finder's Control-click > Open flow if required. Removing that warning completely requires an Apple Developer ID certificate and notarization.
+
+### Windows and Linux
+
+Download the executable matching the operating system and CPU architecture from the GitHub Release. Linux builds require GTK4 and WebKitGTK 6.0 system libraries.
+
 ## Releases
 
-Pushing a tag matching `v*` starts the release workflow. It builds native binaries on Windows, Linux x64/ARM64, macOS Intel and Apple Silicon runners, then publishes the artifacts and SHA256 checksums to GitHub Releases.
+Pushing a tag matching `v*` starts the release workflow. It builds Windows and Linux executables and packages macOS as a native `.app` distributed in both `.dmg` and `.zip` formats. Every release includes SHA256 checksums.
