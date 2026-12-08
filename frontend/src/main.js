@@ -28,6 +28,9 @@ Alpine.data("app", () => ({
   browsePath: "/",
   remoteEntries: [],
   selectedProfileId: "",
+  deleteConfirmation: null,
+  deleteBusy: false,
+  deleteError: "",
 
   async init() {
     try {
@@ -126,14 +129,8 @@ Alpine.data("app", () => ({
     }
   },
 
-  async deleteServer(server) {
-    if (!window.confirm("Удалить подключение «" + server.name + "» и сохранённые учётные данные?")) return;
-    try {
-      await AppService.DeleteServer(server.id);
-      await this.refresh();
-    } catch (error) {
-      this.error = this.errorMessage(error);
-    }
+  deleteServer(server) {
+    this.requestDelete("server", server);
   },
 
   async openBrowser(server) {
@@ -238,13 +235,42 @@ Alpine.data("app", () => ({
     }
   },
 
-  async deleteProfile(profile) {
-    if (!window.confirm("Удалить профиль «" + profile.name + "»?")) return;
+  deleteProfile(profile) {
+    this.requestDelete("profile", profile);
+  },
+
+  requestDelete(type, item) {
+    this.deleteConfirmation = { type, id: item.id, name: item.name };
+    this.deleteError = "";
+  },
+
+  cancelDelete() {
+    if (this.deleteBusy) return;
+    this.deleteConfirmation = null;
+    this.deleteError = "";
+  },
+
+  async confirmDelete() {
+    const pending = this.deleteConfirmation;
+    if (!pending || this.deleteBusy) return;
+
+    this.deleteBusy = true;
+    this.deleteError = "";
     try {
-      await AppService.DeleteProfile(profile.id);
+      if (pending.type === "server") {
+        await AppService.DeleteServer(pending.id);
+      } else if (pending.type === "profile") {
+        await AppService.DeleteProfile(pending.id);
+      } else {
+        throw new Error("Неизвестный тип записи для удаления.");
+      }
+
+      this.deleteConfirmation = null;
       await this.refresh();
     } catch (error) {
-      this.error = this.errorMessage(error);
+      this.deleteError = this.errorMessage(error);
+    } finally {
+      this.deleteBusy = false;
     }
   },
 
