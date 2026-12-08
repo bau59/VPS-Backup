@@ -284,6 +284,9 @@ func (c *Client) StreamCommand(ctx context.Context, command string, destination 
 	})
 
 	_, copyErr := io.Copy(destination, stdout)
+	if copyErr != nil {
+		_ = session.Close()
+	}
 	waitErr := session.Wait()
 	stopCancel()
 
