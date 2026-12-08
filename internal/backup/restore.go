@@ -95,7 +95,7 @@ func BuildDatabaseRestoreCommand(engine, databaseName string) (string, error) {
 		return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
 			"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
 			"else echo 'mysql or mariadb client is required' >&2; exit 127; fi; " +
-			"\"$client\" -e " + shellQuote(createSQL) + " && exec \"$client\" --database=" + shellQuote(databaseName), nil
+			"\"$client\" -e " + shellQuote(createSQL) + " </dev/null && exec \"$client\" --database=" + shellQuote(databaseName), nil
 
 	case model.DatabaseEnginePostgreSQL:
 		command := "dropdb --if-exists -- " + shellQuote(databaseName) +
