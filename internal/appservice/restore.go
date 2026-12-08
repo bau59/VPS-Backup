@@ -280,9 +280,6 @@ func validateBackupManifest(profile model.Profile, manifest model.BackupManifest
 			if item.Kind == "database" && strings.TrimSpace(item.RestoreDatabaseName) == "" {
 				return fmt.Errorf("manifest item %q has no restore database name", item.Name)
 			}
-			if item.Kind == "database-globals" && item.DatabaseEngine != model.DatabaseEnginePostgreSQL {
-				return fmt.Errorf("manifest item %q has invalid database globals engine", item.Name)
-			}
 		case model.BackupItemSystem:
 			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil)
 			if err != nil {
