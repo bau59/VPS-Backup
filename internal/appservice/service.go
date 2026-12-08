@@ -37,7 +37,7 @@ func New() (*AppService, error) {
 func (s *AppService) GetAppInfo() model.AppInfo {
 	return model.AppInfo{
 		Name:    "VPS Backup",
-		Version: "0.1.1",
+		Version: "0.2.0",
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}
@@ -48,7 +48,45 @@ func (s *AppService) GetServers() ([]model.Server, error) {
 }
 
 func (s *AppService) GetProfiles() ([]model.Profile, error) {
-	return s.store.Snapshot().Profiles, nil
+	profiles := s.store.Snapshot().Profiles
+	for i := range profiles {
+		if profiles[i].Preset == "" {
+			profiles[i].Preset = model.ProfilePresetCustom
+		}
+		if len(profiles[i].Targets) == 0 {
+			profiles[i].Targets = []string{model.BackupTargetFiles}
+		}
+		if profiles[i].IncludePaths == nil {
+			profiles[i].IncludePaths = []string{}
+		}
+		if profiles[i].ExcludePatterns == nil {
+			profiles[i].ExcludePatterns = []string{}
+		}
+	}
+	return profiles, nil
+}
+
+func (s *AppService) GetProfileOptions() model.ProfileOptions {
+	return model.ProfileOptions{
+		Targets: []model.BackupTarget{
+			{ID: model.BackupTargetApplications, Name: "Приложения", Description: "Каталоги проектов, релизы и файлы развёртывания."},
+			{ID: model.BackupTargetDatabases, Name: "Базы данных", Description: "MySQL, MariaDB, PostgreSQL и другие обнаруженные базы."},
+			{ID: model.BackupTargetUsers, Name: "Пользователи", Description: "Системные учётные записи, группы и домашние каталоги."},
+			{ID: model.BackupTargetSystem, Name: "Система и конфиги", Description: "Настройки ОС, /etc и определения системных служб."},
+			{ID: model.BackupTargetDocker, Name: "Docker", Description: "Compose-файлы, сведения о контейнерах и volumes."},
+			{ID: model.BackupTargetWebServer, Name: "Caddy / Nginx", Description: "Конфигурации веб-сервера и связанные сертификаты."},
+			{ID: model.BackupTargetOpenGoPanel, Name: "Open Go Panel", Description: "Состояние, настройки и метаданные Open Go Panel."},
+			{ID: model.BackupTargetFiles, Name: "Произвольные каталоги", Description: "Любые абсолютные пути, выбранные вручную через SFTP."},
+		},
+		Presets: []model.ProfilePreset{
+			{ID: model.ProfilePresetCustom, Name: "Свой профиль", Description: "Выберите только те разделы, которые нужны.", Targets: []string{model.BackupTargetFiles}},
+			{ID: model.ProfilePresetFullVPS, Name: "Полный VPS", Description: "Типовой полный состав для произвольного Linux-сервера.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetFiles}},
+			{ID: model.ProfilePresetOpenGoPanel, Name: "Open Go Panel", Description: "Полный профиль сервера с Open Go Panel.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetUsers, model.BackupTargetSystem, model.BackupTargetDocker, model.BackupTargetWebServer, model.BackupTargetOpenGoPanel, model.BackupTargetFiles}},
+			{ID: model.ProfilePresetWebStack, Name: "Веб-проекты", Description: "Приложения, базы данных и конфигурация веб-сервера.", Targets: []string{model.BackupTargetApplications, model.BackupTargetDatabases, model.BackupTargetSystem, model.BackupTargetWebServer, model.BackupTargetFiles}},
+			{ID: model.ProfilePresetDatabases, Name: "Только базы данных", Description: "Профиль для резервирования обнаруженных баз данных.", Targets: []string{model.BackupTargetDatabases}},
+			{ID: model.ProfilePresetFiles, Name: "Файлы и каталоги", Description: "Ручной выбор каталогов через SFTP-браузер или список путей.", Targets: []string{model.BackupTargetFiles}},
+		},
+	}
 }
 
 func (s *AppService) SelectPrivateKeyFile() (string, error) {
@@ -271,6 +309,33 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	if input.Name == "" {
 		return model.Profile{}, fmt.Errorf("profile name is required")
 	}
+	if input.Preset == "" {
+		input.Preset = model.ProfilePresetCustom
+	}
+	if !validProfilePreset(input.Preset) {
+		return model.Profile{}, fmt.Errorf("unsupported profile preset %q", input.Preset)
+	}
+
+	targets := make([]string, 0, len(input.Targets))
+	seenTargets := make(map[string]struct{}, len(input.Targets))
+	for _, item := range input.Targets {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if !validBackupTarget(item) {
+			return model.Profile{}, fmt.Errorf("unsupported backup target %q", item)
+		}
+		if _, ok := seenTargets[item]; ok {
+			continue
+		}
+		seenTargets[item] = struct{}{}
+		targets = append(targets, item)
+	}
+	if len(targets) == 0 {
+		return model.Profile{}, fmt.Errorf("select at least one backup target")
+	}
+	input.Targets = targets
 
 	paths := make([]string, 0, len(input.IncludePaths))
 	seen := make(map[string]struct{}, len(input.IncludePaths))
@@ -328,6 +393,36 @@ func (s *AppService) DeleteProfile(id string) error {
 		return fmt.Errorf("profile ID is required")
 	}
 	return s.store.DeleteProfile(id)
+}
+
+func validBackupTarget(target string) bool {
+	switch target {
+	case model.BackupTargetApplications,
+		model.BackupTargetDatabases,
+		model.BackupTargetUsers,
+		model.BackupTargetSystem,
+		model.BackupTargetDocker,
+		model.BackupTargetWebServer,
+		model.BackupTargetOpenGoPanel,
+		model.BackupTargetFiles:
+		return true
+	default:
+		return false
+	}
+}
+
+func validProfilePreset(preset string) bool {
+	switch preset {
+	case model.ProfilePresetCustom,
+		model.ProfilePresetFullVPS,
+		model.ProfilePresetOpenGoPanel,
+		model.ProfilePresetWebStack,
+		model.ProfilePresetDatabases,
+		model.ProfilePresetFiles:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *AppService) sshConfig(input model.ServerInput) (sshclient.Config, error) {
