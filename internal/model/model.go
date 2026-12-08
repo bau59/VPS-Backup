@@ -27,6 +27,34 @@ const (
 	ProfilePresetFiles       = "files_only"
 )
 
+const (
+	BackupItemFiles    = "files"
+	BackupItemDatabase = "database"
+	BackupItemSystem   = "system"
+)
+
+const (
+	DatabaseEngineAuto       = "auto"
+	DatabaseEngineMySQL      = "mysql"
+	DatabaseEngineMariaDB    = "mariadb"
+	DatabaseEnginePostgreSQL = "postgresql"
+)
+
+const (
+	SystemComponentOpenGoPanel = "open_go_panel"
+	SystemComponentApplications = "applications"
+	SystemComponentServerFiles  = "server_files"
+	SystemComponentCaddy        = "caddy"
+	SystemComponentNginx        = "nginx"
+	SystemComponentUsers        = "users"
+	SystemComponentSystem       = "system"
+	SystemComponentSystemd      = "systemd"
+	SystemComponentCron         = "cron"
+	SystemComponentDocker       = "docker"
+	SystemComponentSSH          = "ssh"
+	SystemComponentFirewall     = "firewall"
+)
+
 type Server struct {
 	ID                 string    `json:"id"`
 	Name               string    `json:"name"`
@@ -78,16 +106,30 @@ type RemoteEntry struct {
 }
 
 type Profile struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Preset          string    `json:"preset"`
-	Targets         []string  `json:"targets"`
-	IncludePaths    []string  `json:"includePaths"`
-	ExcludePatterns []string  `json:"excludePatterns"`
-	StoragePath     string    `json:"storagePath"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	ID              string       `json:"id"`
+	Name            string       `json:"name"`
+	Description     string       `json:"description,omitempty"`
+	Preset          string       `json:"preset"`
+	Targets         []string     `json:"targets"`
+	Items           []BackupItem `json:"items"`
+	IncludePaths    []string     `json:"includePaths,omitempty"`
+	ExcludePatterns []string     `json:"excludePatterns"`
+	StoragePath     string       `json:"storagePath"`
+	CreatedAt       time.Time    `json:"createdAt"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
+}
+
+// BackupItem describes one independently restorable source in a profile.
+type BackupItem struct {
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Type                 string `json:"type"`
+	SourcePath           string `json:"sourcePath,omitempty"`
+	RestorePath          string `json:"restorePath,omitempty"`
+	DatabaseEngine       string `json:"databaseEngine,omitempty"`
+	DatabaseName         string `json:"databaseName,omitempty"`
+	RestoreDatabaseName  string `json:"restoreDatabaseName,omitempty"`
+	SystemComponent      string `json:"systemComponent,omitempty"`
 }
 
 type BackupTarget struct {
@@ -97,10 +139,11 @@ type BackupTarget struct {
 }
 
 type ProfilePreset struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Targets     []string `json:"targets"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Targets     []string     `json:"targets"`
+	Items       []BackupItem `json:"items"`
 }
 
 type ProfileOptions struct {
