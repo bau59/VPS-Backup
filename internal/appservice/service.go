@@ -99,6 +99,14 @@ func (s *AppService) SelectPrivateKeyFile() (string, error) {
 		PromptForSingleSelection()
 }
 
+func (s *AppService) SelectBackupDirectory() (string, error) {
+	return application.Get().Dialog.OpenFile().
+		SetTitle("Выберите папку хранения резервных копий").
+		CanChooseFiles(false).
+		CanChooseDirectories(true).
+		PromptForSingleSelection()
+}
+
 func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionResult, error) {
 	if err := validateServerInput(input, false); err != nil {
 		return model.ConnectionResult{}, err
@@ -336,6 +344,23 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 		return model.Profile{}, fmt.Errorf("select at least one backup target")
 	}
 	input.Targets = targets
+
+	storagePath := strings.TrimSpace(input.StoragePath)
+	if storagePath == "" {
+		return model.Profile{}, fmt.Errorf("backup storage directory is required")
+	}
+	absoluteStoragePath, err := filepath.Abs(storagePath)
+	if err != nil {
+		return model.Profile{}, fmt.Errorf("resolve backup storage directory: %w", err)
+	}
+	storageInfo, err := os.Stat(absoluteStoragePath)
+	if err != nil {
+		return model.Profile{}, fmt.Errorf("check backup storage directory: %w", err)
+	}
+	if !storageInfo.IsDir() {
+		return model.Profile{}, fmt.Errorf("backup storage path is not a directory")
+	}
+	input.StoragePath = filepath.Clean(absoluteStoragePath)
 
 	paths := make([]string, 0, len(input.IncludePaths))
 	seen := make(map[string]struct{}, len(input.IncludePaths))
