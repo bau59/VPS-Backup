@@ -126,6 +126,18 @@ func TestBuildRestoreCommandDispatch(t *testing.T) {
 	if !strings.Contains(command, "panel.db.restore") {
 		t.Fatalf("Open Go Panel database restore command is invalid: %s", command)
 	}
+
+	mysqlGlobals, err := BuildRestoreCommand(model.BackupManifestItem{
+		Type:           model.BackupItemDatabase,
+		Kind:           "database-globals",
+		DatabaseEngine: model.DatabaseEngineMySQL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(mysqlGlobals, "exec \"$client\"") {
+		t.Fatalf("MySQL globals restore command is invalid: %s", mysqlGlobals)
+	}
 }
 
 func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
