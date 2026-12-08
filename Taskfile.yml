@@ -1,0 +1,58 @@
+version: '3'
+
+vars:
+  APP_NAME: "vps-backup"
+  BIN_DIR: "bin"
+
+tasks:
+  build:
+    summary: Builds the desktop application for the current platform
+    cmds:
+      - task: frontend:install
+      - task: generate:bindings
+      - task: frontend:build
+      - task: build:binary
+
+  build:binary:
+    summary: Compiles the Wails application
+    cmds:
+      - go build {{.BUILD_FLAGS}} -o {{.OUTPUT}} .
+    vars:
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="{{if eq OS "windows"}}-w -s -H windowsgui{{else}}-w -s{{end}}"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
+      OUTPUT: '{{if eq OS "windows"}}bin/vps-backup.exe{{else}}bin/vps-backup{{end}}'
+    env:
+      CGO_ENABLED: '{{if eq OS "windows"}}0{{else}}1{{end}}'
+      CGO_CFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{end}}'
+      CGO_LDFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{end}}'
+      MACOSX_DEPLOYMENT_TARGET: '{{if eq OS "darwin"}}12.0{{end}}'
+
+  generate:bindings:
+    summary: Generates JavaScript bindings for Go services
+    cmds:
+      - go mod tidy
+      - wails3 generate bindings -clean=true
+
+  frontend:install:
+    summary: Installs frontend dependencies
+    dir: frontend
+    cmds:
+      - npm install
+
+  frontend:build:
+    summary: Builds the frontend bundle
+    dir: frontend
+    cmds:
+      - npm run {{.BUILD_COMMAND}}
+    vars:
+      BUILD_COMMAND: '{{if eq .PRODUCTION "true"}}build{{else}}build:dev{{end}}'
+
+  frontend:dev:
+    summary: Starts the Vite development server
+    dir: frontend
+    cmds:
+      - npm run dev
+
+  run:
+    summary: Runs the current platform binary
+    cmds:
+      - '{{if eq OS "windows"}}bin/vps-backup.exe{{else}}./bin/vps-backup{{end}}'

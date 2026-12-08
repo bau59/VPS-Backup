@@ -1,0 +1,412 @@
+package appservice
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/bau59/vps-backup/internal/config"
+	"github.com/bau59/vps-backup/internal/model"
+	"github.com/bau59/vps-backup/internal/securestore"
+	"github.com/bau59/vps-backup/internal/sshclient"
+	"github.com/google/uuid"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+type AppService struct {
+	store *config.Store
+	vault *securestore.Vault
+}
+
+func New() (*AppService, error) {
+	store, err := config.Open()
+	if err != nil {
+		return nil, err
+	}
+	return &AppService{
+		store: store,
+		vault: securestore.New(),
+	}, nil
+}
+
+func (s *AppService) GetAppInfo() model.AppInfo {
+	return model.AppInfo{
+		Name:    "VPS Backup",
+		Version: "0.1.0",
+		OS:      runtime.GOOS,
+		Arch:    runtime.GOARCH,
+	}
+}
+
+func (s *AppService) GetServers() ([]model.Server, error) {
+	return s.store.Snapshot().Servers, nil
+}
+
+func (s *AppService) GetProfiles() ([]model.Profile, error) {
+	return s.store.Snapshot().Profiles, nil
+}
+
+func (s *AppService) SelectPrivateKeyFile() (string, error) {
+	return application.Get().Dialog.OpenFile().
+		SetTitle("Select SSH private key").
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		ShowHiddenFiles(true).
+		AddFilter("SSH private keys", "id_*;*.pem;*.key").
+		PromptForSingleSelection()
+}
+
+func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionResult, error) {
+	if err := validateServerInput(input, false); err != nil {
+		return model.ConnectionResult{}, err
+	}
+
+	cfg, err := s.sshConfig(input)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+
+	client, fingerprint, err := sshclient.Dial(cfg)
+	if err != nil {
+		var hostKeyErr *sshclient.HostKeyError
+		if errors.As(err, &hostKeyErr) {
+			return model.ConnectionResult{
+				NeedsTrust:         !hostKeyErr.Changed,
+				HostKeyChanged:     hostKeyErr.Changed,
+				HostKeyFingerprint: hostKeyErr.Fingerprint,
+				Message:            hostKeyErr.Error(),
+			}, nil
+		}
+		return model.ConnectionResult{}, err
+	}
+	defer client.Close()
+
+	info, err := client.Inspect()
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+
+	return model.ConnectionResult{
+		Connected:          true,
+		HostKeyFingerprint: fingerprint,
+		Hostname:           info.Hostname,
+		OperatingSystem:    info.OS,
+		Architecture:       info.Arch,
+		UID:                info.UID,
+		Message:            "SSH connection verified",
+	}, nil
+}
+
+func (s *AppService) SaveServer(input model.ServerInput) (model.Server, error) {
+	if err := validateServerInput(input, true); err != nil {
+		return model.Server{}, err
+	}
+
+	if input.ID == "" {
+		input.ID = uuid.NewString()
+	}
+	if input.Port == 0 {
+		input.Port = 22
+	}
+
+	var previous *model.Server
+	for _, existing := range s.store.Snapshot().Servers {
+		if existing.ID == input.ID {
+			copy := existing
+			previous = &copy
+			break
+		}
+	}
+
+	switch input.AuthMethod {
+	case model.AuthPassword:
+		if input.Password != "" {
+			if err := s.vault.Set(input.ID, "password", input.Password); err != nil {
+				return model.Server{}, err
+			}
+		} else if _, err := s.vault.Get(input.ID, "password"); err != nil {
+			return model.Server{}, fmt.Errorf("SSH password is not saved: %w", err)
+		}
+	case model.AuthPrivateKey:
+		expandedPath, err := expandUserPath(input.PrivateKeyPath)
+		if err != nil {
+			return model.Server{}, err
+		}
+		absolutePath, err := filepath.Abs(expandedPath)
+		if err != nil {
+			return model.Server{}, fmt.Errorf("resolve private key path: %w", err)
+		}
+		info, err := os.Stat(absolutePath)
+		if err != nil {
+			return model.Server{}, fmt.Errorf("check private key: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return model.Server{}, fmt.Errorf("private key path is not a regular file")
+		}
+		input.PrivateKeyPath = absolutePath
+
+		if input.KeyPassphrase != "" {
+			if err := s.vault.Set(input.ID, "key-passphrase", input.KeyPassphrase); err != nil {
+				return model.Server{}, err
+			}
+		} else if previous != nil && previous.PrivateKeyPath != absolutePath {
+			if err := s.vault.Delete(input.ID, "key-passphrase"); err != nil {
+				return model.Server{}, err
+			}
+		}
+	}
+
+	if previous != nil {
+		if input.AuthMethod == model.AuthPassword && previous.AuthMethod == model.AuthPrivateKey {
+			if err := s.vault.Delete(input.ID, "key-passphrase"); err != nil {
+				return model.Server{}, err
+			}
+		}
+		if input.AuthMethod == model.AuthPrivateKey && previous.AuthMethod == model.AuthPassword {
+			if err := s.vault.Delete(input.ID, "password"); err != nil {
+				return model.Server{}, err
+			}
+		}
+	}
+
+	now := time.Now().UTC()
+	createdAt := now
+	if previous != nil {
+		createdAt = previous.CreatedAt
+	}
+
+	server := model.Server{
+		ID:                 input.ID,
+		Name:               strings.TrimSpace(input.Name),
+		Host:               strings.TrimSpace(input.Host),
+		Port:               input.Port,
+		Username:           strings.TrimSpace(input.Username),
+		AuthMethod:         input.AuthMethod,
+		PrivateKeyPath:     input.PrivateKeyPath,
+		HostKeyFingerprint: strings.TrimSpace(input.HostKeyFingerprint),
+		CreatedAt:          createdAt,
+		UpdatedAt:          now,
+	}
+	if err := s.store.UpsertServer(server); err != nil {
+		return model.Server{}, err
+	}
+	return server, nil
+}
+
+func (s *AppService) DeleteServer(id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("server ID is required")
+	}
+	if err := s.store.DeleteServer(id); err != nil {
+		return err
+	}
+	if err := s.vault.Delete(id, "password"); err != nil {
+		return err
+	}
+	if err := s.vault.Delete(id, "key-passphrase"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *AppService) ListRemoteDirectory(serverID, remotePath string) ([]model.RemoteEntry, error) {
+	var server *model.Server
+	for _, item := range s.store.Snapshot().Servers {
+		if item.ID == serverID {
+			copy := item
+			server = &copy
+			break
+		}
+	}
+	if server == nil {
+		return nil, fmt.Errorf("server %q not found", serverID)
+	}
+
+	input := model.ServerInput{
+		ID:                 server.ID,
+		Host:               server.Host,
+		Port:               server.Port,
+		Username:           server.Username,
+		AuthMethod:         server.AuthMethod,
+		PrivateKeyPath:     server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	}
+	cfg, err := s.sshConfig(input)
+	if err != nil {
+		return nil, err
+	}
+	client, _, err := sshclient.Dial(cfg)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	entries, err := client.ListDir(remotePath)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]model.RemoteEntry, 0, len(entries))
+	for _, entry := range entries {
+		result = append(result, model.RemoteEntry{
+			Name:       entry.Name,
+			Path:       entry.Path,
+			IsDir:      entry.IsDir,
+			IsSymlink:  entry.IsSymlink,
+			Size:       entry.Size,
+			Mode:       entry.Mode,
+			ModifiedAt: entry.ModifiedAt,
+		})
+	}
+	return result, nil
+}
+
+func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	if input.Name == "" {
+		return model.Profile{}, fmt.Errorf("profile name is required")
+	}
+
+	paths := make([]string, 0, len(input.IncludePaths))
+	seen := make(map[string]struct{}, len(input.IncludePaths))
+	for _, item := range input.IncludePaths {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if !path.IsAbs(item) {
+			return model.Profile{}, fmt.Errorf("profile path must be absolute: %s", item)
+		}
+		item = path.Clean(item)
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		paths = append(paths, item)
+	}
+	input.IncludePaths = paths
+
+	excludes := make([]string, 0, len(input.ExcludePatterns))
+	for _, item := range input.ExcludePatterns {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			excludes = append(excludes, item)
+		}
+	}
+	input.ExcludePatterns = excludes
+
+	now := time.Now().UTC()
+	if input.ID == "" {
+		input.ID = uuid.NewString()
+		input.CreatedAt = now
+	} else {
+		for _, existing := range s.store.Snapshot().Profiles {
+			if existing.ID == input.ID {
+				input.CreatedAt = existing.CreatedAt
+				break
+			}
+		}
+		if input.CreatedAt.IsZero() {
+			input.CreatedAt = now
+		}
+	}
+	input.UpdatedAt = now
+
+	if err := s.store.UpsertProfile(input); err != nil {
+		return model.Profile{}, err
+	}
+	return input, nil
+}
+
+func (s *AppService) DeleteProfile(id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("profile ID is required")
+	}
+	return s.store.DeleteProfile(id)
+}
+
+func (s *AppService) sshConfig(input model.ServerInput) (sshclient.Config, error) {
+	password := input.Password
+	keyPassphrase := input.KeyPassphrase
+
+	switch input.AuthMethod {
+	case model.AuthPassword:
+		if password == "" && input.ID != "" {
+			value, err := s.vault.Get(input.ID, "password")
+			if err != nil {
+				return sshclient.Config{}, fmt.Errorf("get saved SSH password: %w", err)
+			}
+			password = value
+		}
+	case model.AuthPrivateKey:
+		if keyPassphrase == "" && input.ID != "" {
+			value, err := s.vault.Get(input.ID, "key-passphrase")
+			if err == nil {
+				keyPassphrase = value
+			}
+		}
+	default:
+		return sshclient.Config{}, fmt.Errorf("unsupported SSH authentication method %q", input.AuthMethod)
+	}
+
+	privateKeyPath := input.PrivateKeyPath
+	if privateKeyPath != "" {
+		var err error
+		privateKeyPath, err = expandUserPath(privateKeyPath)
+		if err != nil {
+			return sshclient.Config{}, err
+		}
+	}
+
+	return sshclient.Config{
+		Host:               strings.TrimSpace(input.Host),
+		Port:               input.Port,
+		Username:           strings.TrimSpace(input.Username),
+		AuthMethod:         input.AuthMethod,
+		Password:           password,
+		PrivateKeyPath:     privateKeyPath,
+		KeyPassphrase:      keyPassphrase,
+		HostKeyFingerprint: strings.TrimSpace(input.HostKeyFingerprint),
+	}, nil
+}
+
+func expandUserPath(value string) (string, error) {
+	if value == "~" || strings.HasPrefix(value, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve user home directory: %w", err)
+		}
+		value = filepath.Join(home, filepath.FromSlash(strings.TrimLeft(value[1:], "/")))
+	}
+	return filepath.Clean(value), nil
+}
+
+func validateServerInput(input model.ServerInput, requireFingerprint bool) error {
+	if strings.TrimSpace(input.Name) == "" {
+		return fmt.Errorf("server name is required")
+	}
+	if strings.TrimSpace(input.Host) == "" || strings.Contains(input.Host, "://") {
+		return fmt.Errorf("enter a hostname or IP address without a scheme")
+	}
+	if input.Port < 0 || input.Port > 65535 {
+		return fmt.Errorf("SSH port must be between 1 and 65535")
+	}
+	if strings.TrimSpace(input.Username) == "" {
+		return fmt.Errorf("SSH username is required")
+	}
+	if input.AuthMethod != model.AuthPassword && input.AuthMethod != model.AuthPrivateKey {
+		return fmt.Errorf("select password or SSH key authentication")
+	}
+	if input.AuthMethod == model.AuthPrivateKey && strings.TrimSpace(input.PrivateKeyPath) == "" {
+		return fmt.Errorf("select an SSH private key")
+	}
+	if requireFingerprint && !strings.HasPrefix(strings.TrimSpace(input.HostKeyFingerprint), "SHA256:") {
+		return fmt.Errorf("verify and trust the SSH host key before saving this server")
+	}
+	return nil
+}

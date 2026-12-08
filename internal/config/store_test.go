@@ -1,0 +1,87 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/bau59/vps-backup/internal/model"
+)
+
+func TestStorePersistsServersAndProfiles(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "settings", "config.json")
+	store, err := OpenAt(filename)
+	if err != nil {
+		t.Fatalf("OpenAt() error = %v", err)
+	}
+
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	server := model.Server{
+		ID:                 "server-1",
+		Name:               "production",
+		Host:               "192.0.2.10",
+		Port:               22,
+		Username:           "backup",
+		AuthMethod:         model.AuthPrivateKey,
+		HostKeyFingerprint: "SHA256:example",
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+	profile := model.Profile{
+		ID:              "profile-1",
+		Name:            "production",
+		IncludePaths:    []string{"/etc", "/home"},
+		ExcludePatterns: []string{"*.log"},
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := store.UpsertServer(server); err != nil {
+		t.Fatalf("UpsertServer() error = %v", err)
+	}
+	if err := store.UpsertProfile(profile); err != nil {
+		t.Fatalf("UpsertProfile() error = %v", err)
+	}
+
+	reopened, err := OpenAt(filename)
+	if err != nil {
+		t.Fatalf("reopen config error = %v", err)
+	}
+	doc := reopened.Snapshot()
+	if len(doc.Servers) != 1 || doc.Servers[0].Name != "production" {
+		t.Fatalf("unexpected servers: %#v", doc.Servers)
+	}
+	if len(doc.Profiles) != 1 || len(doc.Profiles[0].IncludePaths) != 2 {
+		t.Fatalf("unexpected profiles: %#v", doc.Profiles)
+	}
+	if _, err := os.Stat(filename); err != nil {
+		t.Fatalf("config file missing: %v", err)
+	}
+}
+
+func TestStoreDeleteOperations(t *testing.T) {
+	store, err := OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	if err := store.UpsertServer(model.Server{ID: "s1", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertProfile(model.Profile{ID: "p1", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteServer("s1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteProfile("p1"); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := store.Snapshot()
+	if len(doc.Servers) != 0 || len(doc.Profiles) != 0 {
+		t.Fatalf("delete did not persist: %#v", doc)
+	}
+}

@@ -1,0 +1,237 @@
+import Alpine from "alpinejs";
+import { AppService } from "../bindings/github.com/bau59/vps-backup/internal/appservice";
+import "./style.css";
+
+window.Alpine = Alpine;
+
+Alpine.data("app", () => ({
+  view: "servers",
+  loading: false,
+  error: "",
+  servers: [],
+  profiles: [],
+  appInfo: {},
+  serverFormOpen: false,
+  serverForm: {},
+  connectionResult: null,
+  connectionBusy: false,
+  formError: "",
+  profileFormOpen: false,
+  profileForm: {},
+  profilePathsText: "",
+  profileExcludesText: "",
+  browserOpen: false,
+  browserBusy: false,
+  browserError: "",
+  browseServer: null,
+  browsePath: "/",
+  remoteEntries: [],
+  selectedProfileId: "",
+
+  async init() {
+    try {
+      this.appInfo = await AppService.GetAppInfo();
+      await this.refresh();
+    } catch (error) {
+      this.error = this.errorMessage(error);
+    }
+  },
+
+  async refresh() {
+    this.loading = true;
+    this.error = "";
+    try {
+      const results = await Promise.all([AppService.GetServers(), AppService.GetProfiles()]);
+      this.servers = results[0] || [];
+      this.profiles = results[1] || [];
+    } catch (error) {
+      this.error = this.errorMessage(error);
+    } finally {
+      this.loading = false;
+    }
+  },
+
+  emptyServerForm() {
+    return {
+      id: "", name: "", host: "", port: 22, username: "root",
+      authMethod: "password", privateKeyPath: "", password: "",
+      keyPassphrase: "", hostKeyFingerprint: ""
+    };
+  },
+
+  openNewServer() {
+    this.serverForm = this.emptyServerForm();
+    this.connectionResult = null;
+    this.formError = "";
+    this.serverFormOpen = true;
+  },
+
+  editServer(server) {
+    this.serverForm = { ...server, password: "", keyPassphrase: "" };
+    this.connectionResult = null;
+    this.formError = "";
+    this.serverFormOpen = true;
+  },
+
+  async selectPrivateKey() {
+    try {
+      const filename = await AppService.SelectPrivateKeyFile();
+      if (filename) this.serverForm.privateKeyPath = filename;
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    }
+  },
+
+  async testServer() {
+    this.connectionBusy = true;
+    this.formError = "";
+    this.connectionResult = null;
+    try {
+      this.connectionResult = await AppService.TestConnection({
+        ...this.serverForm,
+        port: Number(this.serverForm.port || 22)
+      });
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    } finally {
+      this.connectionBusy = false;
+    }
+  },
+
+  async trustObservedFingerprint() {
+    if (!this.connectionResult?.hostKeyFingerprint) return;
+    this.serverForm.hostKeyFingerprint = this.connectionResult.hostKeyFingerprint;
+    await this.testServer();
+  },
+
+  async replaceObservedFingerprint() {
+    if (!this.connectionResult?.hostKeyFingerprint) return;
+    this.serverForm.hostKeyFingerprint = this.connectionResult.hostKeyFingerprint;
+    await this.testServer();
+  },
+
+  async saveServer() {
+    this.formError = "";
+    try {
+      await AppService.SaveServer({
+        ...this.serverForm,
+        port: Number(this.serverForm.port || 22)
+      });
+      this.serverFormOpen = false;
+      await this.refresh();
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    }
+  },
+
+  async deleteServer(server) {
+    if (!window.confirm("Удалить подключение «" + server.name + "» и сохранённые учётные данные?")) return;
+    try {
+      await AppService.DeleteServer(server.id);
+      await this.refresh();
+    } catch (error) {
+      this.error = this.errorMessage(error);
+    }
+  },
+
+  async openBrowser(server) {
+    this.browseServer = server;
+    this.browsePath = "/";
+    this.remoteEntries = [];
+    this.browserError = "";
+    this.browserOpen = true;
+    await this.loadRemoteDirectory("/");
+  },
+
+  async loadRemoteDirectory(remotePath) {
+    if (!this.browseServer) return;
+    this.browserBusy = true;
+    this.browserError = "";
+    try {
+      this.remoteEntries = await AppService.ListRemoteDirectory(this.browseServer.id, remotePath) || [];
+      this.browsePath = remotePath;
+    } catch (error) {
+      this.browserError = this.errorMessage(error);
+    } finally {
+      this.browserBusy = false;
+    }
+  },
+
+  goParent() {
+    if (this.browsePath === "/") return;
+    const parent = this.browsePath.replace(/\/$/, "").split("/").slice(0, -1).join("/") || "/";
+    this.loadRemoteDirectory(parent);
+  },
+
+  async addCurrentPathToProfile() {
+    const profile = this.profiles.find(item => item.id === this.selectedProfileId);
+    if (!profile) return;
+    const paths = [...(profile.includePaths || [])];
+    if (!paths.includes(this.browsePath)) paths.push(this.browsePath);
+    try {
+      await AppService.SaveProfile({ ...profile, includePaths: paths });
+      await this.refresh();
+      this.browserOpen = false;
+    } catch (error) {
+      this.browserError = this.errorMessage(error);
+    }
+  },
+
+  openNewProfile() {
+    this.profileForm = { id: "", name: "", description: "", includePaths: [], excludePatterns: [] };
+    this.profilePathsText = "";
+    this.profileExcludesText = "";
+    this.formError = "";
+    this.profileFormOpen = true;
+  },
+
+  editProfile(profile) {
+    this.profileForm = { ...profile };
+    this.profilePathsText = (profile.includePaths || []).join("\n");
+    this.profileExcludesText = (profile.excludePatterns || []).join("\n");
+    this.formError = "";
+    this.profileFormOpen = true;
+  },
+
+  async saveProfile() {
+    this.formError = "";
+    const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
+    const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
+    try {
+      await AppService.SaveProfile({ ...this.profileForm, includePaths, excludePatterns });
+      this.profileFormOpen = false;
+      await this.refresh();
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    }
+  },
+
+  async deleteProfile(profile) {
+    if (!window.confirm("Удалить профиль «" + profile.name + "»?")) return;
+    try {
+      await AppService.DeleteProfile(profile.id);
+      await this.refresh();
+    } catch (error) {
+      this.error = this.errorMessage(error);
+    }
+  },
+
+  formatBytes(value) {
+    if (!value) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let size = value;
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) {
+      size /= 1024;
+      unit++;
+    }
+    return size.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+  },
+
+  errorMessage(error) {
+    if (typeof error === "string") return error;
+    return error?.message || String(error);
+  }
+}));
+
+Alpine.start();

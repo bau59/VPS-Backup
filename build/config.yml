@@ -1,0 +1,43 @@
+version: '3'
+
+info:
+  companyName: "bau59"
+  productName: "VPS Backup"
+  productIdentifier: "com.bau59.vpsbackup"
+  description: "Cross-platform Linux VPS backup manager"
+  copyright: "Copyright 2026 bau59"
+  comments: "SSH-based backup management for Linux VPS"
+  version: "0.1.0"
+
+dev_mode:
+  root_path: .
+  log_level: info
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    - cmd: wails3 task frontend:install
+      type: once
+    - cmd: wails3 task generate:bindings
+      type: blocking
+    - cmd: wails3 task frontend:dev
+      type: background
+    - cmd: wails3 task frontend:build
+      type: blocking
+    - cmd: wails3 task build:binary
+      type: blocking
+    - cmd: wails3 task run
+      type: primary
+
+fileAssociations: []

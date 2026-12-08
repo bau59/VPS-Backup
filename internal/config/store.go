@@ -1,0 +1,184 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/bau59/vps-backup/internal/model"
+)
+
+type Document struct {
+	Version  int            `json:"version"`
+	Servers  []model.Server `json:"servers"`
+	Profiles []model.Profile `json:"profiles"`
+}
+
+type Store struct {
+	mu       sync.RWMutex
+	filename string
+	document Document
+}
+
+func Open() (*Store, error) {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return nil, fmt.Errorf("resolve user config directory: %w", err)
+	}
+	return OpenAt(filepath.Join(root, "vps-backup", "config.json"))
+}
+
+func OpenAt(filename string) (*Store, error) {
+	store := &Store{
+		filename: filename,
+		document: Document{
+			Version:  1,
+			Servers:  []model.Server{},
+			Profiles: []model.Profile{},
+		},
+	}
+
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read configuration: %w", err)
+		}
+		if err := store.write(store.document); err != nil {
+			return nil, err
+		}
+		return store, nil
+	}
+
+	if err := json.Unmarshal(data, &store.document); err != nil {
+		return nil, fmt.Errorf("decode configuration %s: %w", filename, err)
+	}
+	if store.document.Version != 1 {
+		return nil, fmt.Errorf("unsupported configuration version %d", store.document.Version)
+	}
+	if store.document.Servers == nil {
+		store.document.Servers = []model.Server{}
+	}
+	if store.document.Profiles == nil {
+		store.document.Profiles = []model.Profile{}
+	}
+	return store, nil
+}
+
+func (s *Store) Snapshot() Document {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return clone(s.document)
+}
+
+func (s *Store) UpsertServer(server model.Server) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Servers {
+			if doc.Servers[i].ID == server.ID {
+				doc.Servers[i] = server
+				return nil
+			}
+		}
+		doc.Servers = append(doc.Servers, server)
+		return nil
+	})
+}
+
+func (s *Store) DeleteServer(id string) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Servers {
+			if doc.Servers[i].ID == id {
+				doc.Servers = append(doc.Servers[:i], doc.Servers[i+1:]...)
+				break
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) UpsertProfile(profile model.Profile) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Profiles {
+			if doc.Profiles[i].ID == profile.ID {
+				doc.Profiles[i] = profile
+				return nil
+			}
+		}
+		doc.Profiles = append(doc.Profiles, profile)
+		return nil
+	})
+}
+
+func (s *Store) DeleteProfile(id string) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Profiles {
+			if doc.Profiles[i].ID == id {
+				doc.Profiles = append(doc.Profiles[:i], doc.Profiles[i+1:]...)
+				break
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) update(fn func(*Document) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	next := clone(s.document)
+	if err := fn(&next); err != nil {
+		return err
+	}
+	if err := s.write(next); err != nil {
+		return err
+	}
+	s.document = next
+	return nil
+}
+
+func (s *Store) write(doc Document) error {
+	if err := os.MkdirAll(filepath.Dir(s.filename), 0700); err != nil {
+		return fmt.Errorf("create configuration directory: %w", err)
+	}
+
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode configuration: %w", err)
+	}
+
+	file, err := os.CreateTemp(filepath.Dir(s.filename), ".config-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporary configuration: %w", err)
+	}
+	tempName := file.Name()
+	defer os.Remove(tempName)
+
+	if err := file.Chmod(0600); err != nil {
+		file.Close()
+		return fmt.Errorf("set configuration permissions: %w", err)
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return fmt.Errorf("write configuration: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return fmt.Errorf("sync configuration: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close configuration: %w", err)
+	}
+	if err := os.Rename(tempName, s.filename); err != nil {
+		return fmt.Errorf("replace configuration: %w", err)
+	}
+	return nil
+}
+
+func clone(doc Document) Document {
+	data, _ := json.Marshal(doc)
+	var result Document
+	_ = json.Unmarshal(data, &result)
+	return result
+}
