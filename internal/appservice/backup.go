@@ -431,6 +431,8 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					engine:              model.DatabaseEnginePostgreSQL,
 				})
 			}
+		default:
+			return nil, fmt.Errorf("unsupported backup item type %q", item.Type)
 		}
 	}
 	return tasks, nil
