@@ -108,8 +108,9 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 			"./proc", "./sys", "./dev", "./run", "./tmp", "./var/tmp",
 			"./mnt", "./media", "./lost+found",
 			"./var/lib/mysql", "./var/lib/postgresql", "./var/lib/docker",
-			"./var/lib/containerd", "./var/lib/open-go-panel/backups",
-			"./var/log", "./var/cache",
+			"./var/lib/containerd", "./var/lib/open-go-panel",
+			"./etc/open-go-panel", "./usr/local/bin/open-go-panel",
+			"./usr/local/lib/open-go-panel", "./var/log", "./var/cache",
 		)
 		command, err := BuildTarCommand("/", patterns)
 		if err != nil {
