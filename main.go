@@ -1,0 +1,46 @@
+package main
+
+import (
+	"embed"
+	"log"
+
+	"github.com/bau59/vps-backup/internal/appservice"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+func main() {
+	service, err := appservice.New()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app := application.New(application.Options{
+		Name:        "VPS Backup",
+		Description: "Cross-platform Linux VPS backup manager",
+		Services: []application.Service{
+			application.NewService(service),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:     "VPS Backup",
+		Width:     1280,
+		Height:    820,
+		MinWidth:  960,
+		MinHeight: 640,
+		URL:       "/",
+	})
+
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}

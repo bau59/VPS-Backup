@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>VPS Backup</title>
+</head>
+<body>
+<div id="app" x-data="app" x-init="init()" x-cloak>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">VB</div>
+      <div><strong>VPS Backup</strong><small>Desktop client</small></div>
+    </div>
+    <div class="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+    <button class="nav-item" :class="{active:view==='servers'}" @click="view='servers'">
+      <span class="nav-icon">▤</span> Серверы <span class="nav-count" x-text="servers.length"></span>
+    </button>
+    <button class="nav-item" :class="{active:view==='profiles'}" @click="view='profiles'">
+      <span class="nav-icon">▱</span> Профили <span class="nav-count" x-text="profiles.length"></span>
+    </button>
+    <div class="sidebar-bottom">
+      <span class="status-dot"></span> Локальная конфигурация
+      <small>VPS Backup <span x-text="appInfo.version || '0.1.0'"></span></small>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">УПРАВЛЕНИЕ РЕЗЕРВНЫМИ КОПИЯМИ</div>
+        <h1 x-text="view==='servers' ? 'Серверы' : 'Профили резервирования'"></h1>
+      </div>
+      <div class="top-actions">
+        <button class="button button-muted" @click="refresh()" :disabled="loading">Обновить</button>
+        <button class="button button-primary" x-show="view==='servers'" @click="openNewServer()">+ Добавить сервер</button>
+        <button class="button button-primary" x-show="view==='profiles'" @click="openNewProfile()">+ Создать профиль</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="notice">
+        <strong>Начальная версия</strong>
+        <span>SSH-подключения, проверка отпечатка host key, просмотр каталогов по SFTP и профили путей. Restic backup/restore будет подключён следующим этапом.</span>
+      </div>
+
+      <section x-show="view==='servers'">
+        <div class="section-title"><div><h2>Подключённые серверы</h2><p>Любые Linux VPS с доступом по SSH</p></div><span x-text="servers.length + ' серверов'"></span></div>
+        <div class="empty" x-show="servers.length===0 && !loading">
+          <div class="empty-mark">▤</div><h3>Серверы ещё не добавлены</h3>
+          <p>Добавьте VPS по SSH. Поддерживаются пароль и приватный ключ.</p>
+          <button class="button button-primary" @click="openNewServer()">Добавить первый сервер</button>
+        </div>
+        <div class="cards" x-show="servers.length>0">
+          <template x-for="server in servers" :key="server.id">
+            <article class="card">
+              <div class="card-head">
+                <div class="server-mark">▤</div>
+                <div class="card-main"><h3 x-text="server.name"></h3><p x-text="server.username + '@' + server.host + ':' + server.port"></p></div>
+                <button class="icon-button" title="Удалить" @click="deleteServer(server)">×</button>
+              </div>
+              <div class="server-meta">
+                <span class="tag" x-text="server.authMethod==='password' ? 'Пароль' : 'SSH-ключ'"></span>
+                <code x-text="server.hostKeyFingerprint"></code>
+              </div>
+              <div class="card-actions">
+                <button class="button button-secondary" @click="openBrowser(server)">Каталоги</button>
+                <button class="button button-muted" @click="editServer(server)">Изменить</button>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+
+      <section x-show="view==='profiles'">
+        <div class="section-title"><div><h2>Профили резервирования</h2><p>Наборы каталогов и правил исключения</p></div><span x-text="profiles.length + ' профилей'"></span></div>
+        <div class="empty" x-show="profiles.length===0 && !loading">
+          <div class="empty-mark">▱</div><h3>Профили ещё не созданы</h3>
+          <p>Создайте профиль и добавьте каталоги вручную или через SFTP-браузер.</p>
+          <button class="button button-primary" @click="openNewProfile()">Создать профиль</button>
+        </div>
+        <div class="cards" x-show="profiles.length>0">
+          <template x-for="profile in profiles" :key="profile.id">
+            <article class="card">
+              <div class="card-head">
+                <div class="profile-mark">▱</div>
+                <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="profile.description || 'Без описания'"></p></div>
+                <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
+              </div>
+              <div class="profile-paths">
+                <strong>Включённые каталоги</strong>
+                <template x-for="folder in profile.includePaths" :key="folder"><code x-text="folder"></code></template>
+                <span class="muted" x-show="!profile.includePaths || profile.includePaths.length===0">Каталоги не выбраны</span>
+              </div>
+              <div class="card-actions">
+                <span class="muted" x-text="(profile.excludePatterns || []).length + ' исключений'"></span>
+                <button class="button button-muted" @click="editProfile(profile)">Редактировать</button>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+    </div>
+
+    <div class="global-error" x-show="error" x-transition><span x-text="error"></span><button @click="error=''">×</button></div>
+  </main>
+
+  <!-- SSH server form -->
+  <div class="overlay" x-show="serverFormOpen" x-transition.opacity @keydown.escape.window="serverFormOpen=false">
+    <section class="modal modal-wide" @click.outside="serverFormOpen=false">
+      <div class="modal-head">
+        <div><div class="eyebrow">SSH CONNECTION</div><h2 x-text="serverForm.id ? 'Изменить сервер' : 'Добавить сервер'"></h2></div>
+        <button class="icon-button" @click="serverFormOpen=false">×</button>
+      </div>
+      <form @submit.prevent="saveServer()">
+        <div class="form-grid">
+          <label class="field"><span>Название</span><input x-model.trim="serverForm.name" placeholder="production-01" required></label>
+          <label class="field"><span>Хост или IP</span><input x-model.trim="serverForm.host" placeholder="203.0.113.10" required></label>
+          <label class="field"><span>Порт SSH</span><input type="number" min="1" max="65535" x-model.number="serverForm.port" required></label>
+          <label class="field"><span>Пользователь</span><input x-model.trim="serverForm.username" placeholder="root" required></label>
+          <label class="field"><span>Авторизация</span>
+            <select x-model="serverForm.authMethod"><option value="password">Пароль</option><option value="private_key">SSH-ключ</option></select>
+          </label>
+          <template x-if="serverForm.authMethod==='password'">
+            <label class="field"><span>Пароль <small x-show="serverForm.id">пусто — не менять</small></span><input type="password" x-model="serverForm.password" autocomplete="new-password"></label>
+          </template>
+          <template x-if="serverForm.authMethod==='private_key'">
+            <div class="field field-full"><span>Приватный ключ</span><div class="inline-field"><input x-model="serverForm.privateKeyPath" placeholder="~/.ssh/id_ed25519"><button type="button" class="button button-secondary" @click="selectPrivateKey()">Выбрать файл</button></div></div>
+          </template>
+          <template x-if="serverForm.authMethod==='private_key'">
+            <label class="field field-full"><span>Passphrase <small>если ключ зашифрован</small></span><input type="password" x-model="serverForm.keyPassphrase" autocomplete="new-password"></label>
+          </template>
+        </div>
+
+        <div class="fingerprint-panel" x-show="connectionResult">
+          <strong x-text="connectionResult?.connected ? 'Подключение проверено' : connectionResult?.hostKeyChanged ? 'Ключ сервера изменился' : 'Проверка SSH-ключа'"></strong>
+          <p x-text="connectionResult?.message"></p>
+          <code x-show="connectionResult?.hostKeyFingerprint" x-text="connectionResult?.hostKeyFingerprint"></code>
+          <div class="fingerprint-details" x-show="connectionResult?.connected">
+            <span x-text="connectionResult.hostname"></span>
+            <span x-text="connectionResult.operatingSystem + ' / ' + connectionResult.architecture"></span>
+            <span x-text="'UID ' + connectionResult.uid"></span>
+          </div>
+          <button type="button" class="button button-secondary" x-show="connectionResult?.needsTrust" @click="trustObservedFingerprint()">Доверять этому ключу и проверить снова</button>
+          <button type="button" class="button button-warning" x-show="connectionResult?.hostKeyChanged" @click="replaceObservedFingerprint()">Я проверил сервер — заменить отпечаток</button>
+        </div>
+        <p class="form-error" x-show="formError" x-text="formError"></p>
+        <div class="modal-actions">
+          <button type="button" class="button button-muted" @click="serverFormOpen=false">Отмена</button>
+          <button type="button" class="button button-secondary" @click="testServer()" :disabled="connectionBusy" x-text="connectionBusy ? 'Проверка…' : 'Проверить SSH'"></button>
+          <button type="submit" class="button button-primary" :disabled="!connectionResult?.connected || connectionBusy">Сохранить сервер</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Profile form -->
+  <div class="overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="profileFormOpen=false">
+    <section class="modal" @click.outside="profileFormOpen=false">
+      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button class="icon-button" @click="profileFormOpen=false">×</button></div>
+      <form @submit.prevent="saveProfile()">
+        <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Full server" required></label>
+        <label class="field"><span>Описание</span><input x-model="profileForm.description" placeholder="Что входит в профиль"></label>
+        <label class="field"><span>Каталоги, по одному на строку</span><textarea rows="5" x-model="profilePathsText" placeholder="/etc&#10;/home&#10;/var/www"></textarea></label>
+        <label class="field"><span>Исключения, по одному на строку</span><textarea rows="4" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
+        <p class="form-hint">Пути должны быть абсолютными путями Linux. Каталоги можно добавлять через SFTP-браузер.</p>
+        <p class="form-error" x-show="formError" x-text="formError"></p>
+        <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
+      </form>
+    </section>
+  </div>
+
+  <!-- SFTP browser -->
+  <div class="overlay" x-show="browserOpen" x-transition.opacity @keydown.escape.window="browserOpen=false">
+    <section class="modal modal-browser" @click.outside="browserOpen=false">
+      <div class="modal-head"><div><div class="eyebrow">SFTP FILE BROWSER</div><h2 x-text="browseServer?.name || 'Удалённые каталоги'"></h2></div><button class="icon-button" @click="browserOpen=false">×</button></div>
+      <div class="browser-toolbar"><button class="button button-muted" @click="goParent()" :disabled="browsePath==='/'">Назад</button><code x-text="browsePath"></code><button class="button button-secondary" @click="loadRemoteDirectory(browsePath)" :disabled="browserBusy">Обновить</button></div>
+      <div class="browser-list">
+        <div class="browser-state" x-show="browserBusy">Чтение каталога…</div>
+        <div class="browser-state" x-show="!browserBusy && remoteEntries.length===0">Каталог пуст или нет доступа.</div>
+        <template x-for="entry in remoteEntries" :key="entry.path">
+          <button class="browser-entry" @click="entry.isDir && !entry.isSymlink ? loadRemoteDirectory(entry.path) : null" :disabled="!entry.isDir || entry.isSymlink">
+            <span x-text="entry.isDir ? '▰' : '▱'"></span><span class="entry-name" x-text="entry.name"></span><small x-text="entry.isDir ? 'Каталог' : formatBytes(entry.size)"></small>
+          </button>
+        </template>
+      </div>
+      <div class="browser-footer">
+        <label class="field"><span>Добавить текущий каталог в профиль</span>
+          <select x-model="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
+        </label>
+        <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="!selectedProfileId || browserBusy">Добавить путь</button>
+      </div>
+      <p class="form-error" x-show="browserError" x-text="browserError"></p>
+    </section>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -2,4 +2,84 @@
 
 Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 
-The initial implementation is being developed on a feature branch. The project targets Windows, Linux, macOS Intel, and Apple Silicon using Go and Wails v3.
+## Build targets
+
+- Windows x64
+- Linux x64
+- Linux ARM64
+- macOS Intel (x64)
+- macOS Apple Silicon (ARM64)
+
+## Stack
+
+- Go 1.26+
+- Wails v3.0.0
+- Alpine.js
+- Tailwind CSS 4
+- Vite
+- SSH / SFTP
+- Restic is planned as the backup engine
+
+## Current scope
+
+The initial scaffold includes:
+
+- SSH server profiles with password or private-key authentication.
+- SSH host-key fingerprint verification (trust on first use; changed keys require explicit confirmation).
+- Passwords and key passphrases stored in the operating system keyring.
+- Local server and backup-profile configuration.
+- SFTP directory browser.
+- Include paths and exclude patterns in reusable backup profiles.
+- GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
+
+The Restic backup and restore workflows are not implemented yet.
+
+## Development prerequisites
+
+- Go 1.26 or newer
+- Node.js 22+
+- Wails v3 CLI 3.0.0
+- Platform dependencies required by Wails
+
+Install Wails:
+
+```sh
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+wails3 doctor
+```
+
+Run the application in development mode:
+
+```sh
+wails3 dev
+```
+
+Build for the current platform:
+
+```sh
+wails3 build
+```
+
+The build output is written to `bin/`.
+
+## Linux dependencies
+
+On Ubuntu 24.04:
+
+```sh
+sudo apt-get install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+```
+
+Wails v3's default Linux backend uses GTK4 and WebKitGTK 6.0.
+
+## Local data and credentials
+
+Application configuration is stored under the operating system's user config directory in `vps-backup/config.json`.
+
+SSH passwords and key passphrases are stored separately through the operating system keyring. They are not written to the JSON configuration.
+
+SSH host keys are pinned by SHA-256 fingerprint. The first connection displays the observed fingerprint and requires explicit user approval. A changed fingerprint blocks the connection until the user verifies and explicitly replaces it.
+
+## Releases
+
+Pushing a tag matching `v*` starts the release workflow. It builds native binaries on Windows, Linux x64/ARM64, macOS Intel and Apple Silicon runners, then publishes the artifacts and SHA256 checksums to GitHub Releases.

@@ -1,0 +1,10 @@
+/bin/*
+!/bin/.gitkeep
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.gitkeep
+/frontend/bindings/
+.DS_Store
+Thumbs.db
+*.log
+.env
