@@ -28,11 +28,14 @@ The initial scaffold includes:
 - SSH host-key fingerprint verification (trust on first use; changed keys require explicit confirmation).
 - Passwords and key passphrases stored in the operating system keyring.
 - Local server and backup-profile configuration.
-- SFTP directory browser.
+- SFTP directory browser for selecting remote paths.
+- Reusable, server-independent backup profiles with presets for full VPS, Open Go Panel, web projects, databases and custom files.
+- Backup target selection for applications, databases, users, system configuration, Docker, Caddy/Nginx, Open Go Panel and arbitrary paths.
 - Include paths and exclude patterns in reusable backup profiles.
+- Native Windows and macOS application icons generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
-The Restic backup and restore workflows are not implemented yet.
+Profiles currently store a backup plan only. The Restic backup and restore workflows are not implemented yet.
 
 ## Development prerequisites
 
@@ -91,7 +94,7 @@ Download the DMG that matches the Mac:
 
 Open the DMG and drag `VPS Backup.app` to `Applications`. To update, quit VPS Backup, open the new DMG and replace the existing app. Do not uninstall the previous version first.
 
-The app keeps its configuration in the macOS user configuration directory (`~/Library/Application Support/vps-backup/config.json`) and credentials in Keychain. Replacing the app does not remove either.
+The app keeps its configuration in the macOS user configuration directory (`~/Library/Application Support/vps-backup/config.json`) and credentials in Keychain. Replacing the app does not remove either. The application icon is included in the app bundle.
 
 ZIP files contain the same `.app` bundle for users who prefer an archive.
 
