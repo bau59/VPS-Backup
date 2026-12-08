@@ -193,6 +193,7 @@ type BackupRunResult struct {
 	CompletedItems     int                `json:"completedItems"`
 	TotalItems         int                `json:"totalItems"`
 	ManifestSnapshotID string             `json:"manifestSnapshotId"`
+	SkippedItems       []string           `json:"skippedItems,omitempty"`
 	Items              []BackupItemResult `json:"items"`
 }
 
@@ -220,7 +221,9 @@ type BackupManifestItem struct {
 	DatabaseEngine      string `json:"databaseEngine,omitempty"`
 	DatabaseName        string `json:"databaseName,omitempty"`
 	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
-	SnapshotID          string `json:"snapshotId"`
+	Skipped             bool   `json:"skipped,omitempty"`
+	SkipReason          string `json:"skipReason,omitempty"`
+	SnapshotID          string `json:"snapshotId,omitempty"`
 }
 type AppInfo struct {
 	Name    string `json:"name"`
