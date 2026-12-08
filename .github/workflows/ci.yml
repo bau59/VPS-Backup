@@ -31,10 +31,12 @@ jobs:
           - label: macOS Intel
             runner: macos-15-intel
             artifact: vps-backup-macos-amd64
+            arch: amd64
             binary: bin/vps-backup
           - label: macOS Apple Silicon
             runner: macos-15
             artifact: vps-backup-macos-arm64
+            arch: arm64
             binary: bin/vps-backup
 
     runs-on: ${{ matrix.runner }}
@@ -75,15 +77,23 @@ jobs:
         shell: bash
         run: wails3 build
 
-      - name: Stage artifact
+      - name: Stage native executable
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           mkdir -p dist
           cp "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
 
+      - name: Package macOS app and installers
+        if: runner.os == 'macOS'
+        env:
+          VERSION: 0.0.0
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/package-macos.sh
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}
+          path: dist/*
           if-no-files-found: error

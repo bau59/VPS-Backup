@@ -37,7 +37,7 @@ func New() (*AppService, error) {
 func (s *AppService) GetAppInfo() model.AppInfo {
 	return model.AppInfo{
 		Name:    "VPS Backup",
-		Version: "0.1.0",
+		Version: "0.1.1",
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}
