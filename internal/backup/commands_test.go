@@ -115,3 +115,16 @@ func TestBuildDatabaseDumpCommandRejectsInvalidName(t *testing.T) {
 		t.Fatal("expected unsupported database engine error")
 	}
 }
+
+func TestBuildSourceTypeCommand(t *testing.T) {
+	command, err := BuildSourceTypeCommand("/srv/my app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(command, " -d '/srv/my app' ") || !strings.Contains(command, "! -L '/srv/my app'") {
+		t.Fatalf("source type command does not distinguish directories from symlinks: %s", command)
+	}
+	if _, err := BuildSourceTypeCommand("relative"); err == nil {
+		t.Fatal("expected relative source path to be rejected")
+	}
+}
