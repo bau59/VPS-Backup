@@ -363,7 +363,7 @@
               <strong x-text="formatDateTime(snapshot.time)"></strong>
               <code x-text="snapshot.shortId"></code>
             </div>
-            <small x-text="snapshot.hostname + (snapshot.username ? ' · ' + snapshot.username : '')"></small>
+            <small x-text="(snapshot.serverName || snapshot.hostname) + (snapshot.username ? ' · ' + snapshot.username : '')"></small>
             <div class="target-tags">
               <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
             </div>
