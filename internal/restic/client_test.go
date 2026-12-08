@@ -174,3 +174,22 @@ func containsTestTag(tags []string, expected string) bool {
 	}
 	return false
 }
+
+func TestDumpRejectsInvalidSnapshotAndFilename(t *testing.T) {
+	client, err := NewWithBinary("missing-restic-executable", t.TempDir(), "test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, testCase := range []struct {
+		snapshotID string
+		filename   string
+	}{
+		{snapshotID: "--help", filename: "items/test/payload.tar"},
+		{snapshotID: strings.Repeat("a", 64), filename: "items/../outside"},
+		{snapshotID: strings.Repeat("a", 64), filename: "/absolute/path"},
+	} {
+		if err := client.DumpTo(context.Background(), testCase.snapshotID, testCase.filename, io.Discard); err == nil {
+			t.Fatalf("DumpTo(%q, %q) expected validation error", testCase.snapshotID, testCase.filename)
+		}
+	}
+}
