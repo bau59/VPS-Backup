@@ -85,6 +85,7 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	snapshot, err := client.BackupStream(
 		context.Background(),
 		"items/test/payload.txt",
+		"test-server",
 		[]string{"test", "kind:file"},
 		func(destination io.Writer) error {
 			_, err := io.WriteString(destination, "streamed backup payload")
@@ -119,6 +120,7 @@ func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
 	_, err := client.BackupStream(
 		context.Background(),
 		"items/test/incomplete.tar",
+		"test-server",
 		[]string{"test", "kind:file"},
 		func(destination io.Writer) error {
 			_, writeErr := io.WriteString(destination, "partial payload")
