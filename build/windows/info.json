@@ -1,0 +1,13 @@
+{
+  "fixed": { "file_version": "v0.2.0" },
+  "info": {
+    "0000": {
+      "ProductVersion": "v0.2.0",
+      "CompanyName": "bau59",
+      "FileDescription": "VPS Backup",
+      "LegalCopyright": "Copyright 2026 bau59",
+      "ProductName": "VPS Backup",
+      "Comments": "SSH-based VPS backup manager"
+    }
+  }
+}

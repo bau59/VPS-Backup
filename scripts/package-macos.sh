@@ -53,6 +53,12 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$DIST_DIR" "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+ICON_SOURCE="build/darwin/icons.icns"
+if [[ ! -s "$ICON_SOURCE" ]]; then
+  echo "macOS app icon not found: $ICON_SOURCE" >&2
+  exit 1
+fi
+cp "$ICON_SOURCE" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 cp "$BINARY" "$APP_BUNDLE/Contents/MacOS/vps-backup"
 chmod 0755 "$APP_BUNDLE/Contents/MacOS/vps-backup"
 
@@ -67,6 +73,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
   <string>VPS Backup</string>
   <key>CFBundleExecutable</key>
   <string>vps-backup</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.bau59.vpsbackup</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -109,6 +117,7 @@ unzip -Z -1 "$ZIP_PATH" | grep -Fx "$APP_NAME.app/Contents/MacOS/vps-backup" >/d
 hdiutil attach "$DMG_PATH" -readonly -nobrowse -mountpoint "$MOUNT_POINT" -quiet
 MOUNTED=1
 test -x "$MOUNT_POINT/$APP_NAME.app/Contents/MacOS/vps-backup"
+test -s "$MOUNT_POINT/$APP_NAME.app/Contents/Resources/AppIcon.icns"
 test -L "$MOUNT_POINT/Applications"
 hdiutil detach "$MOUNT_POINT" -quiet
 MOUNTED=0

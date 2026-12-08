@@ -7,6 +7,26 @@ const (
 	AuthPrivateKey = "private_key"
 )
 
+const (
+	BackupTargetApplications = "applications"
+	BackupTargetDatabases    = "databases"
+	BackupTargetUsers        = "users"
+	BackupTargetSystem       = "system"
+	BackupTargetDocker       = "docker"
+	BackupTargetWebServer    = "web_server"
+	BackupTargetOpenGoPanel  = "open_go_panel"
+	BackupTargetFiles        = "files"
+)
+
+const (
+	ProfilePresetCustom      = "custom"
+	ProfilePresetFullVPS     = "full_vps"
+	ProfilePresetOpenGoPanel = "open_go_panel"
+	ProfilePresetWebStack    = "web_stack"
+	ProfilePresetDatabases   = "databases_only"
+	ProfilePresetFiles       = "files_only"
+)
+
 type Server struct {
 	ID                 string    `json:"id"`
 	Name               string    `json:"name"`
@@ -61,10 +81,30 @@ type Profile struct {
 	ID              string    `json:"id"`
 	Name            string    `json:"name"`
 	Description     string    `json:"description,omitempty"`
+	Preset          string    `json:"preset"`
+	Targets         []string  `json:"targets"`
 	IncludePaths    []string  `json:"includePaths"`
 	ExcludePatterns []string  `json:"excludePatterns"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+type BackupTarget struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type ProfilePreset struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Targets     []string `json:"targets"`
+}
+
+type ProfileOptions struct {
+	Targets []BackupTarget  `json:"targets"`
+	Presets []ProfilePreset `json:"presets"`
 }
 
 type AppInfo struct {

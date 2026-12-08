@@ -11,6 +11,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/appicon.png
+var appIcon []byte
+
 func main() {
 	service, err := appservice.New()
 	if err != nil {
@@ -20,6 +23,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "VPS Backup",
 		Description: "Cross-platform Linux VPS backup manager",
+		Icon:        appIcon,
 		Services: []application.Service{
 			application.NewService(service),
 		},
@@ -38,6 +42,9 @@ func main() {
 		MinWidth:  960,
 		MinHeight: 640,
 		URL:       "/",
+		Linux: application.LinuxWindow{
+			Icon: appIcon,
+		},
 	})
 
 	if err := app.Run(); err != nil {

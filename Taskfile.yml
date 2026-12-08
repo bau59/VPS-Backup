@@ -9,9 +9,24 @@ tasks:
     summary: Builds the desktop application for the current platform
     cmds:
       - task: frontend:install
+      - task: generate:icons
       - task: generate:bindings
       - task: frontend:build
+      - task: generate:windows:syso
       - task: build:binary
+
+  generate:icons:
+    summary: Generates platform application icons from the source artwork
+    cmds:
+      - go run ./scripts/generate-icon.go
+      - wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns -windowsfilename build/windows/icon.ico
+
+  generate:windows:syso:
+    summary: Embeds the Windows application icon and version metadata
+    platforms:
+      - windows/amd64
+    cmds:
+      - wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out wails_windows_amd64.syso
 
   build:binary:
     summary: Compiles the Wails application

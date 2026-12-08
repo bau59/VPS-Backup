@@ -10,6 +10,7 @@ Alpine.data("app", () => ({
   error: "",
   servers: [],
   profiles: [],
+  profileOptions: { targets: [], presets: [] },
   appInfo: {},
   serverFormOpen: false,
   serverForm: {},
@@ -31,6 +32,7 @@ Alpine.data("app", () => ({
   async init() {
     try {
       this.appInfo = await AppService.GetAppInfo();
+      this.profileOptions = await AppService.GetProfileOptions();
       await this.refresh();
     } catch (error) {
       this.error = this.errorMessage(error);
@@ -178,15 +180,40 @@ Alpine.data("app", () => ({
   },
 
   openNewProfile() {
-    this.profileForm = { id: "", name: "", description: "", includePaths: [], excludePatterns: [] };
+    const preset = this.profileOptions.presets.find(item => item.id === "custom");
+    this.profileForm = {
+      id: "",
+      name: "",
+      description: preset?.description || "",
+      preset: preset?.id || "custom",
+      targets: [...(preset?.targets || ["files"])],
+      includePaths: [],
+      excludePatterns: []
+    };
     this.profilePathsText = "";
     this.profileExcludesText = "";
     this.formError = "";
     this.profileFormOpen = true;
   },
 
+  applyProfilePreset() {
+    const preset = this.profileOptions.presets.find(item => item.id === this.profileForm.preset);
+    if (!preset) return;
+    this.profileForm.targets = [...preset.targets];
+    if (!this.profileForm.name) this.profileForm.name = preset.name;
+    this.profileForm.description = preset.description;
+  },
+
+  profileTargetLabel(targetID) {
+    return this.profileOptions.targets.find(item => item.id === targetID)?.name || targetID;
+  },
+
   editProfile(profile) {
-    this.profileForm = { ...profile };
+    this.profileForm = {
+      ...profile,
+      preset: profile.preset || "custom",
+      targets: [...(profile.targets || ["files"])]
+    };
     this.profilePathsText = (profile.includePaths || []).join("\n");
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
@@ -195,10 +222,15 @@ Alpine.data("app", () => ({
 
   async saveProfile() {
     this.formError = "";
+    const targets = this.profileForm.targets || [];
+    if (targets.length === 0) {
+      this.formError = "Выберите хотя бы один раздел резервирования.";
+      return;
+    }
     const includePaths = this.profilePathsText.split("\n").map(item => item.trim()).filter(Boolean);
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     try {
-      await AppService.SaveProfile({ ...this.profileForm, includePaths, excludePatterns });
+      await AppService.SaveProfile({ ...this.profileForm, targets, includePaths, excludePatterns });
       this.profileFormOpen = false;
       await this.refresh();
     } catch (error) {
