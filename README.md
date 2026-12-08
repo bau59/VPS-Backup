@@ -45,7 +45,9 @@ The first execution stage supports remote file items and MySQL/MariaDB/PostgreSQ
 
 Database discovery and export use the database client access available to the SSH account (for example, MySQL socket authentication or its local client option file; PostgreSQL peer access as the postgres OS account when SSH is root). Separate database credentials are not configured in the app yet.
 
-System-component collection (including Open Go Panel, Caddy, users, Docker and OS configuration), snapshot retention policies and restore workflows are the next implementation stages. The Open Go Panel preset currently describes the intended recovery set and is deliberately rejected by the backup runner until all its collectors are implemented; it will not silently create an incomplete server backup.
+System-component collectors now stream allowlisted server paths for Open Go Panel, applications, Caddy/Nginx, users and groups, OS configuration, systemd, cron, Docker, SSH, firewall and the server filesystem. These collectors require a root SSH account. Open Go Panel's SQLite state is exported as a logical SQL stream under a read transaction; the dump deliberately omits the `mcp_connections` rows so restoring a server does not resurrect revoked ChatGPT authorization. Docker configuration, container metadata and volume contents are included, but live volume files are not guaranteed to be application-consistent; use database items for MySQL/MariaDB/PostgreSQL.
+
+Snapshot restore and retention/prune workflows are not implemented yet.
 
 ## Development prerequisites
 
