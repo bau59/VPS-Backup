@@ -332,18 +332,15 @@
         <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
         <span class="muted" x-text="'Манифест завершённого запуска: ' + (backupResult?.manifestSnapshotId || 'не создан')"></span>
         <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
-        </template>
-        <div class="backup-result-skipped" x-show="(backupResult?.skippedItems || []).length">
-          <strong>Пропущено</strong>
-          <template x-for="item in (backupResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
-        </div>
-        <!-- completed stream list ends here -->
-        <template x-if="false">
           <div class="backup-result-item">
             <span x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></span>
             <code x-text="item.snapshotId.slice(0, 12)"></code>
           </div>
         </template>
+        <div class="backup-result-skipped" x-show="(backupResult?.skippedItems || []).length">
+          <strong>Пропущено</strong>
+          <template x-for="item in (backupResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
+        </div>
       </div>
 
       <p class="form-error" x-show="backupError" x-text="backupError"></p>
