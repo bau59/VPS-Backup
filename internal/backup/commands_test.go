@@ -76,7 +76,8 @@ func TestBuildDatabaseListCommands(t *testing.T) {
 	}
 	if !strings.Contains(mysql, "INFORMATION_SCHEMA.SCHEMATA") ||
 		!strings.Contains(mysql, "performance_schema") ||
-		!strings.Contains(mysql, "mysql") {
+		!strings.Contains(mysql, "mysqladmin") ||
+		!strings.Contains(mysql, "mariadb-admin") {
 		t.Fatalf("unexpected MySQL database discovery command: %s", mysql)
 	}
 
@@ -84,7 +85,9 @@ func TestBuildDatabaseListCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(postgres, "pg_database") || !strings.Contains(postgres, "datistemplate = false") {
+	if !strings.Contains(postgres, "pg_database") ||
+		!strings.Contains(postgres, "datistemplate = false") ||
+		!strings.Contains(postgres, "pg_isready") {
 		t.Fatalf("unexpected PostgreSQL database discovery command: %s", postgres)
 	}
 }
