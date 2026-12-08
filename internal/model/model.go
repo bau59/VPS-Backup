@@ -181,16 +181,42 @@ type BackupItemResult struct {
 }
 
 type BackupRunResult struct {
-	RunID          string             `json:"runId"`
-	ProfileID      string             `json:"profileId"`
-	ProfileName    string             `json:"profileName"`
-	ServerID       string             `json:"serverId"`
-	ServerName     string             `json:"serverName"`
-	StartedAt      time.Time          `json:"startedAt"`
-	CompletedAt    time.Time          `json:"completedAt"`
-	CompletedItems int                `json:"completedItems"`
-	TotalItems     int                `json:"totalItems"`
-	Items          []BackupItemResult `json:"items"`
+	RunID              string             `json:"runId"`
+	ProfileID          string             `json:"profileId"`
+	ProfileName        string             `json:"profileName"`
+	ServerID           string             `json:"serverId"`
+	ServerName         string             `json:"serverName"`
+	StartedAt          time.Time          `json:"startedAt"`
+	CompletedAt        time.Time          `json:"completedAt"`
+	CompletedItems     int                `json:"completedItems"`
+	TotalItems         int                `json:"totalItems"`
+	ManifestSnapshotID string             `json:"manifestSnapshotId"`
+	Items              []BackupItemResult `json:"items"`
+}
+
+type BackupManifest struct {
+	Version     int                  `json:"version"`
+	RunID       string               `json:"runId"`
+	ProfileID   string               `json:"profileId"`
+	ProfileName string               `json:"profileName"`
+	ServerID    string               `json:"serverId"`
+	ServerName  string               `json:"serverName"`
+	StartedAt   time.Time            `json:"startedAt"`
+	CompletedAt time.Time            `json:"completedAt"`
+	Items       []BackupManifestItem `json:"items"`
+}
+
+type BackupManifestItem struct {
+	ItemID              string `json:"itemId"`
+	Name                string `json:"name"`
+	Type                string `json:"type"`
+	Kind                string `json:"kind"`
+	SourcePath          string `json:"sourcePath,omitempty"`
+	RestorePath         string `json:"restorePath,omitempty"`
+	DatabaseEngine      string `json:"databaseEngine,omitempty"`
+	DatabaseName        string `json:"databaseName,omitempty"`
+	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
+	SnapshotID          string `json:"snapshotId"`
 }
 type AppInfo struct {
 	Name    string `json:"name"`
