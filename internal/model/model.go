@@ -162,13 +162,14 @@ type ProfileRepositoryStatus struct {
 }
 
 type BackupSnapshot struct {
-	ID       string    `json:"id"`
-	ShortID  string    `json:"shortId"`
-	Time     time.Time `json:"time"`
-	Hostname string    `json:"hostname"`
-	Username string    `json:"username"`
-	Tags     []string  `json:"tags"`
-	Paths    []string  `json:"paths"`
+	ID         string    `json:"id"`
+	ShortID    string    `json:"shortId"`
+	Time       time.Time `json:"time"`
+	Hostname   string    `json:"hostname"`
+	ServerName string    `json:"serverName"`
+	Username   string    `json:"username"`
+	Tags       []string  `json:"tags"`
+	Paths      []string  `json:"paths"`
 }
 
 type BackupItemResult struct {
