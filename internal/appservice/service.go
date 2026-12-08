@@ -703,6 +703,8 @@ func backupTargets(items []model.BackupItem) []string {
 				add(model.BackupTargetDocker)
 			case model.SystemComponentCaddy, model.SystemComponentNginx:
 				add(model.BackupTargetWebServer)
+			case model.SystemComponentServerFiles:
+				add(model.BackupTargetFiles)
 			default:
 				add(model.BackupTargetSystem)
 			}
