@@ -102,9 +102,13 @@
                 <strong>Папка хранения на этом компьютере</strong>
                 <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
               </div>
-              <div class="card-actions">
+              <div class="card-actions profile-card-actions">
                 <span class="muted" x-text="(profile.excludePatterns || []).length + ' исключений'"></span>
-                <button class="button button-muted" @click="editProfile(profile)">Редактировать</button>
+                <div>
+                  <button class="button button-primary" @click="openBackup(profile)">Резервировать</button>
+                  <button class="button button-secondary" @click="openBackupHistory(profile)">История</button>
+                  <button class="button button-muted" @click="editProfile(profile)">Изменить</button>
+                </div>
               </div>
             </article>
           </template>
@@ -276,6 +280,98 @@
         <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="!selectedProfileId || browserBusy">Добавить путь</button>
       </div>
       <p class="form-error" x-show="browserError" x-text="browserError"></p>
+    </section>
+  </div>
+
+  <!-- Run backup -->
+  <div class="overlay" x-show="backupModalOpen" x-transition.opacity @keydown.escape.window="if (!backupBusy) backupModalOpen=false">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
+      <div class="modal-head">
+        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Резервирование: ' + (backupForm.profileName || '')"></h2></div>
+        <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy">×</button>
+      </div>
+
+      <div class="form-grid">
+        <label class="field field-full"><span>Сервер для выполнения плана</span>
+          <select x-model="backupForm.serverId" :disabled="backupBusy">
+            <option value="">Выберите сервер</option>
+            <template x-for="server in servers" :key="server.id">
+              <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
+            </template>
+          </select>
+        </label>
+      </div>
+
+      <div class="repository-status" x-show="backupRepositoryStatus">
+        <div class="repository-status-head">
+          <strong>Локальное хранилище Restic</strong>
+          <span class="tag" x-text="backupRepositoryStatus?.unlocked ? 'Разблокировано' : backupRepositoryStatus?.initialized ? 'Требуется пароль' : 'Не создано'"></span>
+        </div>
+        <code x-text="backupRepositoryStatus?.repositoryPath"></code>
+        <p x-show="backupRepositoryStatus?.resticVersion" x-text="'Restic: ' + backupRepositoryStatus?.resticVersion"></p>
+        <p x-show="backupRepositoryStatus?.unlocked" x-text="'Снимков в репозитории: ' + backupRepositoryStatus?.snapshotCount"></p>
+        <p x-show="!backupRepositoryStatus?.initialized">При первом запуске здесь будет создан зашифрованный Restic-репозиторий. Выберите пароль и сохраните его в менеджере паролей.</p>
+        <p x-show="backupRepositoryStatus?.initialized && !backupRepositoryStatus?.unlocked">Репозиторий уже существует. Введите его пароль для разблокировки.</p>
+      </div>
+
+      <label class="field field-full" x-show="!backupRepositoryStatus?.unlocked">
+        <span>Пароль Restic <small>не менее 12 символов; сохраняется в системном хранилище паролей</small></span>
+        <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
+      </label>
+
+      <div class="backup-capability-note">
+        <strong>Доступно сейчас</strong>
+        <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
+        <span x-show="(profiles.find(item => item.id === backupForm.profileId)?.items || []).some(item => item.type === 'system')">Системные компоненты этого профиля пока не подключены к сборщику. Такой профиль пока не запустится целиком.</span>
+      </div>
+
+      <div class="backup-result" x-show="backupResult">
+        <strong>Резервирование завершено</strong>
+        <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
+        <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
+          <div class="backup-result-item">
+            <span x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></span>
+            <code x-text="item.snapshotId.slice(0, 12)"></code>
+          </div>
+        </template>
+      </div>
+
+      <p class="form-error" x-show="backupError" x-text="backupError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="backupModalOpen=false" :disabled="backupBusy">Закрыть</button>
+        <button type="button" class="button button-warning" @click="cancelBackup()" x-show="backupBusy">Остановить</button>
+        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Backup history -->
+  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="historyModalOpen=false">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
+      <div class="modal-head">
+        <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
+        <button class="icon-button" title="Закрыть" @click="historyModalOpen=false">×</button>
+      </div>
+      <div class="history-list">
+        <div class="browser-state" x-show="historyBusy">Загрузка снимков…</div>
+        <div class="browser-state" x-show="!historyBusy && !historyError && historySnapshots.length===0">Снимков пока нет.</div>
+        <template x-for="snapshot in historySnapshots" :key="snapshot.id">
+          <article class="history-item">
+            <div class="history-item-head">
+              <strong x-text="formatDateTime(snapshot.time)"></strong>
+              <code x-text="snapshot.shortId"></code>
+            </div>
+            <small x-text="snapshot.hostname + (snapshot.username ? ' · ' + snapshot.username : '')"></small>
+            <div class="target-tags">
+              <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
+            </div>
+          </article>
+        </template>
+      </div>
+      <p class="form-error" x-show="historyError" x-text="historyError"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="historyModalOpen=false">Закрыть</button>
+      </div>
     </section>
   </div>
 
