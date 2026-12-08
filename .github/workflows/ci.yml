@@ -67,6 +67,9 @@ jobs:
       - name: Resolve Go dependencies
         run: go mod tidy
 
+      - name: Generate application icon source
+        run: go run ./scripts/generate-icon.go
+
       - name: Test
         run: go test ./...
 
