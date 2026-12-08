@@ -385,6 +385,7 @@ func (s *AppService) CancelBackup() {
 func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile model.Profile) ([]backupTask, error) {
 	tasks := make([]backupTask, 0)
 	postgresGlobalsAdded := false
+	mysqlGlobalsAdded := false
 	for _, item := range profile.Items {
 		switch item.Type {
 		case model.BackupItemFiles:
@@ -445,6 +446,7 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 				return nil, fmt.Errorf("discover databases for item %q: %w", item.Name, err)
 			}
 			hasPostgreSQL := false
+			hasMySQL := false
 			for _, database := range databases {
 				command, err := backup.BuildDatabaseDumpCommand(database.engine, database.name)
 				if err != nil {
@@ -454,6 +456,9 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 				if database.engine == model.DatabaseEnginePostgreSQL {
 					extension = ".dump"
 					hasPostgreSQL = true
+				}
+				if database.engine == model.DatabaseEngineMySQL || database.engine == model.DatabaseEngineMariaDB {
+					hasMySQL = true
 				}
 				encodedName := base64.RawURLEncoding.EncodeToString([]byte(database.name))
 				restoreDatabaseName := database.name
@@ -480,6 +485,18 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 					databaseName:        "postgres-global-roles",
 					restoreDatabaseName: "postgres-global-roles",
 					engine:              model.DatabaseEnginePostgreSQL,
+				})
+			}
+			if hasMySQL && !mysqlGlobalsAdded {
+				mysqlGlobalsAdded = true
+				tasks = append(tasks, backupTask{
+					item:                item,
+					kind:                "database-globals",
+					filename:            path.Join("items", item.ID, "mysql-global-users.sql"),
+					command:             backup.BuildMySQLGlobalsCommand(),
+					databaseName:        "mysql-global-users",
+					restoreDatabaseName: "mysql-global-users",
+					engine:              databases[0].engine,
 				})
 			}
 		default:
