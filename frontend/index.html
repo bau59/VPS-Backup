@@ -322,12 +322,14 @@
       <div class="backup-capability-note">
         <strong>Доступно сейчас</strong>
         <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
+        <span>Для MySQL/MariaDB используется локальная авторизация учётной записи SSH (например, socket auth или ~/.my.cnf). PostgreSQL запускается через системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
         <span x-show="(profiles.find(item => item.id === backupForm.profileId)?.items || []).some(item => item.type === 'system')">Системные компоненты этого профиля пока не подключены к сборщику. Такой профиль пока не запустится целиком.</span>
       </div>
 
       <div class="backup-result" x-show="backupResult">
         <strong>Резервирование завершено</strong>
         <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
+        <span class="muted" x-text="'Манифест завершённого запуска: ' + (backupResult?.manifestSnapshotId || 'не создан')"></span>
         <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
           <div class="backup-result-item">
             <span x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></span>
