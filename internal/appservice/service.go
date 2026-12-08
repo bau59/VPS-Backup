@@ -467,9 +467,6 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 		seenTargets[item] = struct{}{}
 		targets = append(targets, item)
 	}
-	if len(targets) == 0 {
-		return model.Profile{}, fmt.Errorf("select at least one backup target")
-	}
 	items, err := normalizeBackupItems(input.Items)
 	if err != nil {
 		return model.Profile{}, err
@@ -477,6 +474,15 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	input.Items = items
 	if len(items) > 0 {
 		targets = backupTargets(items)
+		input.IncludePaths = make([]string, 0)
+		for _, item := range items {
+			if item.Type == model.BackupItemFiles {
+				input.IncludePaths = append(input.IncludePaths, item.SourcePath)
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return model.Profile{}, fmt.Errorf("add at least one backup item")
 	}
 
 	input.Targets = targets
