@@ -70,7 +70,7 @@ func BuildSourceTypeCommand(sourcePath string) (string, error) {
 func BuildDatabaseListCommand(engine string) (string, error) {
 	switch engine {
 	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
-		query := "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema','performance_schema','sys') ORDER BY SCHEMA_NAME"
+		query := "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('information_schema','performance_schema','sys','mysql') ORDER BY SCHEMA_NAME"
 		return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
 			"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
 			"else printf '" + noDatabaseClient + "\\n'; exit 0; fi; " +
