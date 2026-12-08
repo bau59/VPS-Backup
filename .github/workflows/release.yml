@@ -59,7 +59,7 @@ jobs:
           python-version: "3.12"
 
       - name: Download and verify bundled Restic
-        run: python scripts/fetch-restic.py --os \${{ matrix.restic_os }} --arch \${{ matrix.restic_arch }}
+        run: python scripts/fetch-restic.py --os ${{ matrix.restic_os }} --arch ${{ matrix.restic_arch }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
