@@ -173,12 +173,13 @@ type BackupSnapshot struct {
 }
 
 type BackupItemResult struct {
-	ItemID       string `json:"itemId"`
-	Name         string `json:"name"`
-	Type         string `json:"type"`
-	DatabaseName string `json:"databaseName,omitempty"`
-	Engine       string `json:"engine,omitempty"`
-	SnapshotID   string `json:"snapshotId"`
+	ItemID          string `json:"itemId"`
+	Name            string `json:"name"`
+	Type            string `json:"type"`
+	SystemComponent string `json:"systemComponent,omitempty"`
+	DatabaseName    string `json:"databaseName,omitempty"`
+	Engine          string `json:"engine,omitempty"`
+	SnapshotID      string `json:"snapshotId"`
 }
 
 type BackupRunResult struct {
@@ -215,6 +216,7 @@ type BackupManifestItem struct {
 	Kind                string `json:"kind"`
 	SourcePath          string `json:"sourcePath,omitempty"`
 	RestorePath         string `json:"restorePath,omitempty"`
+	SystemComponent     string `json:"systemComponent,omitempty"`
 	DatabaseEngine      string `json:"databaseEngine,omitempty"`
 	DatabaseName        string `json:"databaseName,omitempty"`
 	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
