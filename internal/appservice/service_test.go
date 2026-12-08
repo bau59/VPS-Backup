@@ -294,12 +294,39 @@ func TestGetProfileOptionsIncludesOpenGoPanelPreset(t *testing.T) {
 			if !contains(preset.Targets, model.BackupTargetOpenGoPanel) {
 				t.Fatal("Open Go Panel preset does not include the Open Go Panel target")
 			}
+			if !hasSystemComponent(preset.Items, model.SystemComponentOpenGoPanel) ||
+				!hasSystemComponent(preset.Items, model.SystemComponentCaddy) ||
+				!hasSystemComponent(preset.Items, model.SystemComponentUsers) ||
+				!hasSystemComponent(preset.Items, model.SystemComponentDocker) ||
+				!hasDatabaseItem(preset.Items) {
+				t.Fatalf("Open Go Panel preset is missing required recovery items: %#v", preset.Items)
+			}
 			break
 		}
 	}
 	if !found {
 		t.Fatal("Open Go Panel preset was not returned")
 	}
+}
+
+func hasSystemComponent(items []model.BackupItem, component string) bool {
+	for _, item := range items {
+		if item.Type == model.BackupItemSystem && item.SystemComponent == component {
+			return true
+		}
+	}
+	return false
+}
+
+func hasDatabaseItem(items []model.BackupItem) bool {
+	for _, item := range items {
+		if item.Type == model.BackupItemDatabase &&
+			item.DatabaseEngine == model.DatabaseEngineAuto &&
+			item.DatabaseName == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(values []string, value string) bool {
