@@ -479,6 +479,9 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 			if input.Schedule.Weekday < 0 || input.Schedule.Weekday > 6 { return model.Profile{}, fmt.Errorf("schedule weekday must be between 0 and 6") }
 		case "monthly":
 			if input.Schedule.DayOfMonth < 1 || input.Schedule.DayOfMonth > 28 { return model.Profile{}, fmt.Errorf("schedule day must be between 1 and 28") }
+		case "interval":
+			if input.Schedule.IntervalMinutes < 15 || input.Schedule.IntervalMinutes > 10080 { return model.Profile{}, fmt.Errorf("schedule interval must be between 15 minutes and 7 days") }
+			if input.Schedule.StartAt.IsZero() { input.Schedule.StartAt = time.Now().UTC() }
 		default:
 			return model.Profile{}, fmt.Errorf("unsupported schedule frequency %q", input.Schedule.Frequency)
 		}
