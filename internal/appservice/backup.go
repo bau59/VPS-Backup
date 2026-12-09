@@ -208,6 +208,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil { status, message = "error", err.Error() }
 	progressMu.Lock()
 	bytesTransferred := backupProgress.Bytes
+	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
 	progressMu.Unlock()
 	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred)
 	return result, err
