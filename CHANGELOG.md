@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- Fix MySQL/MariaDB account export by reading complete SQL-quoted account names in raw client mode; validate account export before database streams.
+- Preserve successful task snapshots across interrupted runs; validate saved snapshots and the task plan before reuse. Explicit restart creates a new run.
+- Continue independent tasks after a stream failure and do not write a completion manifest or apply automatic retention for partial runs.
+- Add simple retention presets and custom settings, weekday schedules, compact task progress, and collapsible technical explanations.
+
 ## 0.4.1
 
 - Fix MySQL/MariaDB account and grants export shell quoting.
