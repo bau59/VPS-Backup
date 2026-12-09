@@ -30,6 +30,9 @@ Alpine.data("app", () => ({
   formError: "",
   profileFormOpen: false,
   profileForm: {},
+  profileFormInitialState: "",
+  profileDiscardConfirmOpen: false,
+  profileSaveBusy: false,
   discoveryItems: [],
   discoveryWarnings: [],
   discoveryBusy: false,
@@ -37,6 +40,9 @@ Alpine.data("app", () => ({
   profileBrowser: false,
   browserItemIndex: -1,
   backupProgress: null,
+  backupProgressSpeed: 0,
+  backupProgressLastBytes: 0,
+  backupProgressLastAt: 0,
   historyPassword: "",
   historyRepositoryStatus: null,
   profilePathsText: "",
@@ -426,6 +432,47 @@ Alpine.data("app", () => ({
     return item.name || item.type;
   },
 
+  profileFormSnapshot() {
+    return JSON.stringify({
+      profileForm: this.profileForm,
+      profileExcludesText: this.profileExcludesText
+    });
+  },
+
+  markProfileFormClean() {
+    this.profileFormInitialState = this.profileFormSnapshot();
+  },
+
+  hasUnsavedProfileChanges() {
+    return this.profileFormInitialState !== "" &&
+      this.profileFormInitialState !== this.profileFormSnapshot();
+  },
+
+  requestCloseProfile() {
+    if (this.profileSaveBusy) return;
+    if (this.hasUnsavedProfileChanges()) {
+      this.profileDiscardConfirmOpen = true;
+      return;
+    }
+    this.discardProfileChanges();
+  },
+
+  handleProfileEscape() {
+    if (this.profileDiscardConfirmOpen) {
+      this.profileDiscardConfirmOpen = false;
+      return;
+    }
+    if (!this.browserOpen) this.requestCloseProfile();
+  },
+
+  discardProfileChanges() {
+    this.discoveryVersion++;
+    this.discoveryBusy = false;
+    this.profileDiscardConfirmOpen = false;
+    this.profileFormOpen = false;
+    this.profileFormInitialState = "";
+  },
+
   openNewProfile() {
     const preset = this.profileOptions.presets.find(item => item.id === "custom");
     this.profileForm = {
@@ -444,7 +491,10 @@ Alpine.data("app", () => ({
     };
     this.profileExcludesText = "";
     this.formError = "";
+    this.profileSaveBusy = false;
+    this.profileDiscardConfirmOpen = false;
     this.profileFormOpen = true;
+    this.markProfileFormClean();
     this.discoverProfileItems();
   },
 
@@ -473,11 +523,15 @@ Alpine.data("app", () => ({
     };
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
+    this.profileSaveBusy = false;
+    this.profileDiscardConfirmOpen = false;
     this.profileFormOpen = true;
+    this.markProfileFormClean();
     this.discoverProfileItems();
   },
 
   async saveProfile() {
+    if (this.profileSaveBusy) return;
     this.formError = "";
     if (!this.profileForm.serverId) { this.formError = "Выберите сервер."; return; }
     const items = this.profileForm.items || [];
@@ -491,6 +545,7 @@ Alpine.data("app", () => ({
     }
     const includePaths = items.filter(item => item.type === "files").map(item => item.sourcePath).filter(Boolean);
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
+    this.profileSaveBusy = true;
     try {
       await AppService.SaveProfile({
         ...this.profileForm,
@@ -499,10 +554,14 @@ Alpine.data("app", () => ({
         excludePatterns
       });
       this.profileFormOpen = false;
+      this.profileDiscardConfirmOpen = false;
+      this.profileFormInitialState = "";
       await this.refresh();
       this.schedulerInstalled = await AppService.GetSchedulerStatus();
     } catch (error) {
       this.formError = this.errorMessage(error);
+    } finally {
+      this.profileSaveBusy = false;
     }
   },
 
@@ -541,6 +600,9 @@ Alpine.data("app", () => ({
 
     this.backupBusy = true;
     this.backupProgress = null;
+    this.backupProgressSpeed = 0;
+    this.backupProgressLastBytes = 0;
+    this.backupProgressLastAt = 0;
     let progressTimer;
     try {
       if (!this.backupRepositoryStatus?.unlocked) {
@@ -557,9 +619,20 @@ Alpine.data("app", () => ({
       progressTimer = setInterval(async () => {
         try {
           const progress = await AppService.GetBackupProgress(this.backupForm.profileId);
-          if (this.backupBusy) this.backupProgress = progress;
+          if (!this.backupBusy) return;
+          const now = Date.now();
+          const bytes = Number(progress?.bytes || 0);
+          if (this.backupProgressLastAt > 0 && now > this.backupProgressLastAt) {
+            this.backupProgressSpeed = Math.max(
+              0,
+              (bytes - this.backupProgressLastBytes) * 1000 / (now - this.backupProgressLastAt)
+            );
+          }
+          this.backupProgressLastBytes = bytes;
+          this.backupProgressLastAt = now;
+          this.backupProgress = progress;
         } catch (_) {}
-      }, 500);
+      }, 1000);
       this.backupResult = await AppService.RunBackup(
         this.backupForm.serverId,
         this.backupForm.profileId
@@ -783,6 +856,10 @@ Alpine.data("app", () => ({
     } finally {
       this.deleteBusy = false;
     }
+  },
+
+  formatTransferRate(value) {
+    return this.formatBytes(value) + "/с";
   },
 
   formatBytes(value) {

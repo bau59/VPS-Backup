@@ -139,10 +139,18 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		"DROP USER IF EXISTS",
 		"debian-sys-maint",
 		"mariadb.sys",
+		`users=$("$client" --batch --skip-column-names -e `,
+		`create=$("$client" --batch --skip-column-names -e "SHOW CREATE USER $user@$host")`,
+		`grants=$("$client" --batch --skip-column-names -e "SHOW GRANTS FOR $user@$host")`,
+		`printf '%s\n' "$create"`,
+		`done <<EOF\n$users\nEOF`,
 	} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("MySQL globals command %q does not contain %q", command, expected)
 		}
+	}
+	if strings.Contains(command, `\"$client\"`) {
+		t.Fatalf("MySQL globals command contains escaped literal quotes: %s", command)
 	}
 }
 

@@ -208,7 +208,12 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil { status, message = "error", err.Error() }
 	progressMu.Lock()
 	bytesTransferred := backupProgress.Bytes
-	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
+	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") {
+		bytesTransferred = 0
+	}
+	if err != nil && backupProgress.ProfileID == profileID {
+		backupProgress.Stage = "Ошибка"
+	}
 	progressMu.Unlock()
 	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred)
 	return result, err
@@ -326,12 +331,13 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 	}
 	result.TotalItems = len(executableTasks)
 	progressMu.Lock()
-	backupProgress.Total = result.TotalItems + 1
+	backupProgress.Total = result.TotalItems
 	progressMu.Unlock()
 
 	for _, task := range executableTasks {
 		progressMu.Lock()
-		backupProgress.Stage = backupTaskDisplayName(task) + " " + task.databaseName
+		backupProgress.Stage = "Передача данных"
+		backupProgress.CurrentItem = backupTaskProgressName(task)
 		progressMu.Unlock()
 		tags := []string{
 			"profile:" + profile.ID,
@@ -369,6 +375,7 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 		result.CompletedItems++
 		progressMu.Lock()
 		backupProgress.Completed = result.CompletedItems
+		backupProgress.CurrentItem = ""
 		progressMu.Unlock()
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:              task.item.ID,
@@ -394,6 +401,7 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 	}
 	progressMu.Lock()
 	backupProgress.Stage = "Сохранение манифеста"
+	backupProgress.CurrentItem = ""
 	progressMu.Unlock()
 	manifestSnapshot, err := resticClient.BackupStream(
 		ctx,
@@ -656,6 +664,14 @@ func backupTaskDisplayName(task backupTask) string {
 		return "MySQL users and grants"
 	}
 	return task.item.Name
+}
+
+func backupTaskProgressName(task backupTask) string {
+	name := backupTaskDisplayName(task)
+	if task.databaseName != "" && task.databaseName != name {
+		return name + " / " + task.databaseName
+	}
+	return name
 }
 
 func firstNonEmpty(values ...string) string {
