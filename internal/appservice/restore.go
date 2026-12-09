@@ -59,6 +59,7 @@ func (s *AppService) RestoreBackupItems(serverID, profileID, manifestSnapshotID 
 	if err != nil { status, message = "error", err.Error() }
 	restoreProgressMu.Lock()
 	bytesTransferred := restoreProgress.Bytes
+	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
 	restoreProgressMu.Unlock()
 	s.recordOperation("restore", profile, serverName, status, message, started, bytesTransferred)
 	return result, err
