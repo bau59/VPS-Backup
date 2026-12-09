@@ -451,13 +451,17 @@
       <div class="restore-items" x-show="restoreManifest">
         <div class="restore-items-head">
           <strong>Состав запуска</strong>
-          <span x-text="(restoreManifest?.items || []).length + ' элементов'"></span>
+          <span x-text="restoreSelectedItemIDs.length + ' выбрано из ' + (restoreManifest?.items || []).filter(item => !item.skipped).length"></span>
         </div>
+        <div class="backup-item-actions"><button type="button" class="button button-secondary" @click="restoreSelectedItemIDs = [...new Set((restoreManifest?.items || []).filter(item => !item.skipped).map(item => item.itemId))]">Выбрать всё</button><button type="button" class="button button-muted" @click="restoreSelectedItemIDs = []">Снять выбор</button></div>
         <template x-for="item in (restoreManifest?.items || [])" :key="item.itemId + ':' + item.kind">
           <article class="restore-item">
+            <label class="restore-confirm"><input type="checkbox" :checked="restoreSelectedItemIDs.includes(item.itemId)" @change="toggleRestoreItem(item.itemId)" :disabled="restoreBusy || item.skipped"><span></span></label>
             <div>
               <strong x-text="item.name"></strong>
-              <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName + (item.restoreDatabaseName && item.restoreDatabaseName !== item.databaseName ? ' → ' + item.restoreDatabaseName : '') : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
+              <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
+              <label class="field" x-show="!item.skipped && item.type === 'files'"><span>Путь восстановления</span><input x-model.trim="item.restorePath" :disabled="restoreBusy"></label>
+              <label class="field" x-show="!item.skipped && item.type === 'database'"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" :disabled="restoreBusy"></label>
             </div>
             <span class="tag" :class="item.skipped ? 'tag-muted' : 'tag-ready'" x-text="item.skipped ? 'Пропущено' : 'Будет восстановлено'"></span>
           </article>
@@ -466,9 +470,15 @@
 
       <label class="restore-confirm" x-show="restoreManifest && !restoreResult">
         <input type="checkbox" x-model="restoreConfirmed" :disabled="restoreBusy">
-        <span>Подтверждаю перезапись файлов и баз данных на выбранном целевом сервере.</span>
+        <span>Подтверждаю восстановление выбранных элементов с возможной перезаписью целевых данных.</span>
       </label>
 
+      <div class="repository-status" x-show="restoreBusy">
+        <strong x-text="restoreProgress?.stage || 'Подготовка восстановления…'"></strong>
+        <progress style="width:100%" max="100" :value="restoreProgress?.total > 0 ? 100 * restoreProgress.completed / restoreProgress.total : null"></progress>
+        <span x-text="restoreProgress?.total ? restoreProgress.completed + ' / ' + restoreProgress.total + ' элементов' : 'Подготовка'"></span>
+        <span x-show="restoreProgress?.bytes > 0" x-text="'Передано: ' + formatBytes(restoreProgress?.bytes || 0)"></span>
+      </div>
       <div class="restore-result" x-show="restoreResult">
         <strong>Восстановление завершено</strong>
         <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems"></span>
@@ -488,7 +498,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="closeRestore()" :disabled="restoreBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelRestore()" x-show="restoreBusy && restoreManifest">Остановить</button>
-        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConfirmed || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить весь запуск'"></button>
+        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConfirmed || !restoreSelectedItemIDs.length || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить выбранное'"></button>
       </div>
     </section>
   </div>
