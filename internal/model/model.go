@@ -286,6 +286,8 @@ type RetentionPolicy struct {
 type BackupSchedule struct {
 	Enabled bool `json:"enabled"`
 	Frequency string `json:"frequency"`
+	IntervalMinutes int `json:"intervalMinutes"`
+	StartAt time.Time `json:"startAt,omitempty"`
 	Time string `json:"time"`
 	Weekday int `json:"weekday"`
 	DayOfMonth int `json:"dayOfMonth"`
