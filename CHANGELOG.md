@@ -8,7 +8,7 @@
 - Add profile-specific Restic retention policies with dry-run preview and automatic forget/prune after a successful backup manifest.
 - Add repository statistics and structural, subset and full-data integrity checks.
 - Add selective restore, destination overrides, cancellation and live transfer progress.
-- Add daily, weekly and monthly schedules with native background runners for systemd user services, macOS LaunchAgents and Windows Task Scheduler.
+- Add daily, weekly, monthly and custom interval schedules with native background runners for systemd user services, macOS LaunchAgents and Windows Task Scheduler.
 - Add persistent operation history for backup, restore, preflight, retention, integrity checks and scheduled runs.
 - Serialize local configuration updates across the GUI and background scheduler processes.
 
