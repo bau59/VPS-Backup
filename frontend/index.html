@@ -395,6 +395,7 @@
       <div class="backup-result" x-show="backupResult">
         <strong>Резервирование завершено</strong>
         <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
+        <p class="form-error" x-show="backupResult?.retentionWarning" x-text="backupResult?.retentionWarning"></p>
         <span class="muted" x-text="'Манифест завершённого запуска: ' + (backupResult?.manifestSnapshotId || 'не создан')"></span>
         <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
           <div class="backup-result-item">
