@@ -293,22 +293,23 @@
         <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
         <div class="field field-full">
           <span>Политика хранения снимков Restic</span>
-          <label class="restore-confirm"><input type="checkbox" x-model="profileForm.retention.enabled"><span>Автоматически очищать старые снимки после успешного резервирования</span></label>
-          <div class="form-grid" x-show="profileForm.retention.enabled">
+          <label class="field"><span>Готовая политика</span><select @change="applyRetentionPreset($event.target.value)" :value="retentionPreset()"><option value="off">Без очистки</option><option value="minimal">Минимум</option><option value="standard">Стандарт</option><option value="frequent">Часто</option><option value="long">Надолго</option><option value="total">Тотальный</option><option value="custom">Точная настройка</option></select></label>
+          <p class="form-hint" x-show="profileForm.retention?.enabled && !retentionAdvanced" x-text="'Последние: ' + profileForm.retention?.keepLast + ' · День: ' + profileForm.retention?.keepDaily + ' · Неделя: ' + profileForm.retention?.keepWeekly + ' · Месяц: ' + profileForm.retention?.keepMonthly + ' · Год: ' + profileForm.retention?.keepYearly"></p>
+          <div class="form-grid" x-show="profileForm.retention?.enabled && retentionAdvanced">
             <label class="field"><span>Последние снимки</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepLast"></label>
             <label class="field"><span>Ежедневные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepDaily"></label>
             <label class="field"><span>Еженедельные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepWeekly"></label>
             <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
             <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
           </div>
-          <p class="form-hint">Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p>
+          <details class="context-help"><summary aria-label="Справка">?</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
           <label class="restore-confirm"><input type="checkbox" x-model="profileForm.schedule.enabled"><span>Включить автоматический запуск этого профиля</span></label>
           <div class="form-grid" x-show="profileForm.schedule.enabled">
-            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="interval">С интервалом</option></select></label>
-            <label class="field" x-show="profileForm.schedule.frequency!=='interval'"><span>Время</span><input type="time" x-model="profileForm.schedule.time" required></label>
+            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekdays">5 раз в неделю (Пн–Пт)</option><option value="three-times-weekly">3 раза в неделю (Пн, Ср, Пт)</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="interval">С интервалом</option></select></label>
+            <label class="field" x-show="profileForm.schedule.frequency!=='interval'"><span>Время</span><input type="time" x-model="profileForm.schedule.time" :required="profileForm.schedule?.enabled && profileForm.schedule?.frequency!=='interval'"></label>
             <label class="field" x-show="profileForm.schedule.frequency==='interval'"><span>Интервал, минут</span><input type="number" min="15" max="10080" step="15" x-model.number="profileForm.schedule.intervalMinutes"></label>
             <label class="field" x-show="profileForm.schedule.frequency==='weekly'"><span>День недели</span><select x-model.number="profileForm.schedule.weekday"><option value="0">Воскресенье</option><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option></select></label>
             <label class="field" x-show="profileForm.schedule.frequency==='monthly'"><span>День месяца</span><input type="number" min="1" max="28" x-model.number="profileForm.schedule.dayOfMonth"></label>
@@ -316,7 +317,7 @@
           </div>
           <p class="form-hint" x-show="profileForm.schedule.enabled && !schedulerInstalled">Сохранить расписание можно сейчас, но для фонового запуска установите исполнитель в разделе профилей.</p>
         </div>
-        <p class="form-hint">Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p>
+        <details class="context-help"><summary aria-label="Справка">?</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
       </form>
@@ -395,12 +396,11 @@
         <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
       </label>
 
-      <div class="backup-capability-note">
-        <strong>Доступно сейчас</strong>
+      <details class="context-help"><summary aria-label="Справка о резервировании">? Как работает резервирование</summary><p>Каждый запуск передаёт полный поток по SSH. Restic дедуплицирует данные локально; повторные снимки обычно занимают меньше места.</p>
         <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
         <span>Для системных компонентов требуется SSH-подключение от root. SQLite Open Go Panel передаётся SQL-потоком в рамках read-транзакции; данные авторизаций MCP в дамп не включаются. Docker volumes копируются как файлы без гарантии согласованности работающего приложения.</span>
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
-      </div>
+      </details>
 
       <div class="backup-progress-card" x-show="backupBusy">
         <div class="backup-progress-heading">
@@ -411,14 +411,7 @@
           <div class="backup-progress-fill" :style="'width:' + (backupProgress?.total > 0 ? Math.min(100, 100 * backupProgress.completed / backupProgress.total) : 0) + '%'"></div>
           <div class="backup-progress-activity" x-show="backupProgress?.currentItem"></div>
         </div>
-        <div class="backup-progress-count" x-show="backupProgress?.total > 0">
-          <strong x-text="(backupProgress?.completed || 0) + ' из ' + (backupProgress?.total || 0)"></strong>
-          <span>элементов сохранено</span>
-        </div>
-        <div class="backup-progress-current" x-show="backupProgress?.currentItem">
-          <small>Сейчас обрабатывается</small>
-          <strong x-text="backupProgress?.currentItem"></strong>
-        </div>
+        <div class="backup-progress-count" x-show="backupProgress?.currentItem"><strong x-text="'Задача ' + (backupProgress?.currentTask || 1) + ' из ' + (backupProgress?.total || 0)"></strong><span x-text="backupProgress?.currentItem"></span></div>
         <div class="backup-progress-stats">
           <div><small>Передано</small><strong x-text="formatBytes(backupProgress?.bytes || 0)"></strong></div>
           <div><small>Скорость передачи</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
