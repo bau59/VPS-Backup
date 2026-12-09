@@ -41,6 +41,8 @@ Alpine.data("app", () => ({
   profileBrowser: false,
   browserItemIndex: -1,
   backupProgress: null,
+  backupCheckpoint: null,
+  backupFresh: false,
   backupProgressSpeed: 0,
   backupProgressLastBytes: 0,
   backupProgressLastAt: 0,
@@ -588,6 +590,8 @@ Alpine.data("app", () => ({
   async openBackup(profile) {
     if (!profile.serverId) { this.editProfile(profile); this.formError = "Назначьте сервер этому профилю."; return; }
     this.backupProgress = null;
+    this.backupCheckpoint = null;
+    this.backupFresh = false;
     this.backupForm = {
       profileId: profile.id,
       profileName: profile.name,
@@ -605,6 +609,7 @@ Alpine.data("app", () => ({
     if (!this.backupForm.profileId) return;
     try {
       this.backupRepositoryStatus = await AppService.GetProfileRepositoryStatus(this.backupForm.profileId);
+      this.backupCheckpoint = await AppService.GetBackupCheckpoint(this.backupForm.profileId);
     } catch (error) {
       this.backupError = this.errorMessage(error);
     }
@@ -643,23 +648,22 @@ Alpine.data("app", () => ({
           const now = Date.now();
           const bytes = Number(progress?.bytes || 0);
           if (this.backupProgressLastAt > 0 && now > this.backupProgressLastAt) {
-            this.backupProgressSpeed = Math.max(
-              0,
-              (bytes - this.backupProgressLastBytes) * 1000 / (now - this.backupProgressLastAt)
-            );
+            const measured = Math.max(0, (bytes - this.backupProgressLastBytes) * 1000 / (now - this.backupProgressLastAt));
+            this.backupProgressSpeed = measured === 0 ? 0 : (this.backupProgressSpeed ? this.backupProgressSpeed * 0.7 + measured * 0.3 : measured);
           }
           this.backupProgressLastBytes = bytes;
           this.backupProgressLastAt = now;
           this.backupProgress = progress;
         } catch (_) {}
       }, 1000);
-      this.backupResult = await AppService.RunBackup(
-        this.backupForm.serverId,
-        this.backupForm.profileId
-      );
+      this.backupResult = this.backupFresh
+        ? await AppService.RestartBackup(this.backupForm.serverId, this.backupForm.profileId)
+        : await AppService.RunBackup(this.backupForm.serverId, this.backupForm.profileId);
+      this.backupFresh = false;
       await this.loadBackupRepositoryStatus();
     } catch (error) {
       this.backupError = this.errorMessage(error);
+      this.backupFresh = false;
       await this.loadBackupRepositoryStatus();
     } finally {
       clearInterval(progressTimer);
