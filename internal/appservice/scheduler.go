@@ -36,6 +36,7 @@ var schedulerCycleMu sync.Mutex
 
 func (s *AppService) runDueSchedules(now time.Time) {
 	if !schedulerCycleMu.TryLock() { return }
+	if err := s.store.Reload(); err != nil { schedulerCycleMu.Unlock(); return }
 	profiles, err := s.GetProfiles()
 	if err != nil { schedulerCycleMu.Unlock(); return }
 	type dueProfile struct { profile model.Profile; scheduledAt time.Time }
