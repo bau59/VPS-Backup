@@ -22,7 +22,7 @@ Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 
 ## Current scope
 
-The initial scaffold includes:
+The application includes:
 
 - SSH server profiles with password or private-key authentication.
 - SSH host-key fingerprint verification (trust on first use; changed keys require explicit confirmation).
