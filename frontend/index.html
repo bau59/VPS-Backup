@@ -477,12 +477,23 @@
       <div class="form-grid" x-show="restoreManifest">
         <label class="field field-full">
           <span>Целевой сервер</span>
-          <select x-model="restoreServerId" :disabled="restoreBusy || restoreResult">
+          <select x-model="restoreServerId" @change="checkRestoreConflicts()" :disabled="restoreBusy || restoreResult">
             <option value="">Выберите сервер</option>
             <template x-for="server in servers" :key="server.id">
               <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
             </template>
           </select>
+        </label>
+      </div>
+
+      <div class="repository-status" x-show="restoreConflictReport">
+        <div class="repository-status-head"><strong>Проверка целевого сервера</strong><span class="tag" x-text="restoreConflictReport?.conflicts + ' конфликтов · ' + restoreConflictReport?.warnings + ' предупреждений'"></span></div>
+        <template x-for="(conflict, index) in (restoreConflictReport?.items || [])" :key="conflict.itemId + ':' + conflict.target + ':' + index">
+          <article class="restore-item"><div><strong x-text="conflict.name"></strong><small x-text="conflict.target + ' · ' + conflict.message"></small></div><span class="tag" :class="conflict.status==='conflict' ? 'tag-warning' : (conflict.status==='warning' ? 'tag-muted' : 'tag-ready')" x-text="conflict.status"></span></article>
+        </template>
+        <label class="restore-confirm" x-show="restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0">
+          <input type="checkbox" x-model="restoreConflictConfirmed" :disabled="restoreBusy">
+          <span>Я проверил существующие данные и предупреждения целевого сервера. Разрешаю продолжить.</span>
         </label>
       </div>
 
@@ -545,7 +556,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="closeRestore()" :disabled="restoreBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelRestore()" x-show="restoreBusy && restoreManifest">Остановить</button>
-        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConfirmed || !restoreSelectedItemIDs.length || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить выбранное'"></button>
+        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConflictReport || !restoreConfirmed || !restoreSelectedItemIDs.length || ((restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0) && !restoreConflictConfirmed) || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить выбранное'"></button>
       </div>
     </section>
   </div>
