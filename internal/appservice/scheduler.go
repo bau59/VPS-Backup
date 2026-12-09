@@ -40,18 +40,19 @@ func (s *AppService) runDueSchedules(now time.Time) {
 	if err := s.store.Reload(); err != nil { schedulerCycleMu.Unlock(); return }
 	profiles, err := s.GetProfiles()
 	if err != nil { schedulerCycleMu.Unlock(); return }
-	type dueProfile struct { profile model.Profile; scheduledAt time.Time }
+	type dueProfile struct { profile model.Profile; scheduledAt time.Time; markerID string }
 	due := make([]dueProfile, 0)
 	for _, profile := range profiles {
 		scheduledAt, ok := scheduleDueAt(profile.Schedule, now)
-		if !ok || s.hasScheduleMarker(profile.ID, scheduledAt) { continue }
+		if !ok || s.hasScheduleMarker(profile.ID, scheduledAt, now) { continue }
+		markerID := uuid.NewString()
 		marker := model.OperationLog{
-			ID: uuid.NewString(), Kind:"schedule", ProfileID:profile.ID, ProfileName:profile.Name,
+			ID: markerID, Kind:"schedule", ProfileID:profile.ID, ProfileName:profile.Name,
 			Status:"running", Message:"scheduled_at="+scheduledAt.Format(time.RFC3339),
 			StartedAt:scheduledAt.UTC(), CompletedAt:now.UTC(),
 		}
 		if err := s.store.AppendOperation(marker); err != nil { continue }
-		due = append(due, dueProfile{profile:profile, scheduledAt:scheduledAt})
+		due = append(due, dueProfile{profile:profile, scheduledAt:scheduledAt, markerID:markerID})
 	}
 	if len(due) == 0 { schedulerCycleMu.Unlock(); return }
 	go func() {
@@ -61,17 +62,19 @@ func (s *AppService) runDueSchedules(now time.Time) {
 			_, runErr := s.RunBackup(item.profile.ServerID, item.profile.ID)
 			status, message := "success", "Запуск по расписанию завершён."
 			if runErr != nil { status, message = "error", runErr.Error() }
+			markerMessage := "scheduled_at=" + item.scheduledAt.Format(time.RFC3339) + " | " + message
+			_ = s.store.UpdateOperation(item.markerID, status, markerMessage, time.Now().UTC(), time.Since(started).Milliseconds())
 			s.recordOperation("scheduled_backup", item.profile, "", status, message, started, 0)
 		}
 	}()
 }
 
-func (s *AppService) hasScheduleMarker(profileID string, scheduledAt time.Time) bool {
+func (s *AppService) hasScheduleMarker(profileID string, scheduledAt, now time.Time) bool {
 	key := "scheduled_at=" + scheduledAt.Format(time.RFC3339)
 	for _, operation := range s.store.Operations(500) {
-		if operation.Kind == "schedule" && operation.ProfileID == profileID && operation.Message == key {
-			return true
-		}
+		if operation.Kind != "schedule" || operation.ProfileID != profileID || !strings.HasPrefix(operation.Message, key) { continue }
+		if operation.Status == "success" { return true }
+		if (operation.Status == "running" || operation.Status == "error") && now.Sub(operation.CompletedAt) < 15*time.Minute { return true }
 	}
 	return false
 }
