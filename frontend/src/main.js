@@ -76,6 +76,8 @@ Alpine.data("app", () => ({
   restoreResult: null,
   restoreProgress: null,
   restoreSelectedItemIDs: [],
+  restoreConflictReport: null,
+  restoreConflictConfirmed: false,
 
   async init() {
     try {
@@ -620,6 +622,8 @@ Alpine.data("app", () => ({
     this.restoreResult = null;
     this.restoreProgress = null;
     this.restoreSelectedItemIDs = [];
+    this.restoreConflictReport = null;
+    this.restoreConflictConfirmed = false;
     this.restoreConfirmed = false;
     this.restoreBusy = true;
     this.restoreModalOpen = true;
@@ -636,6 +640,30 @@ Alpine.data("app", () => ({
     }
   },
 
+  async checkRestoreConflicts() {
+    this.restoreConflictReport = null;
+    this.restoreConflictConfirmed = false;
+    this.restoreError = "";
+    if (!this.restoreServerId || !this.restoreManifest || !this.restoreSelectedItemIDs.length) return;
+    this.restoreBusy = true;
+    try {
+      const overrides = (this.restoreManifest.items || []).filter(item => this.restoreSelectedItemIDs.includes(item.itemId)).map(item => ({
+        itemId: item.itemId,
+        restorePath: item.type === "files" ? item.restorePath : "",
+        restoreDatabaseName: item.type === "database" ? item.restoreDatabaseName : ""
+      }));
+      this.restoreConflictReport = await AppService.CheckRestoreConflicts(
+        this.restoreServerId,
+        this.restoreProfileId,
+        this.restoreSnapshot.id,
+        this.restoreSelectedItemIDs,
+        overrides
+      );
+    } catch (error) {
+      this.restoreError = this.errorMessage(error);
+    } finally { this.restoreBusy = false; }
+  },
+
   async runRestore() {
     this.restoreError = "";
     if (!this.restoreConfirmed) {
@@ -649,6 +677,14 @@ Alpine.data("app", () => ({
 
     if (!this.restoreSelectedItemIDs.length) {
       this.restoreError = "Выберите хотя бы один элемент для восстановления.";
+      return;
+    }
+    if (!this.restoreConflictReport) {
+      this.restoreError = "Сначала проверьте конфликты на целевом сервере.";
+      return;
+    }
+    if ((this.restoreConflictReport.conflicts > 0 || this.restoreConflictReport.warnings > 0) && !this.restoreConflictConfirmed) {
+      this.restoreError = "Подтвердите, что проверили существующие данные и предупреждения целевого сервера.";
       return;
     }
     this.restoreBusy = true;
