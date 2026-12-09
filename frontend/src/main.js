@@ -12,6 +12,17 @@ Alpine.data("app", () => ({
   profiles: [],
   profileOptions: { targets: [], presets: [] },
   appInfo: {},
+  schedulerInstalled: false,
+  operations: [],
+  maintenanceModalOpen: false,
+  maintenanceProfile: null,
+  maintenanceBusy: false,
+  maintenanceError: "",
+  preflightReport: null,
+  repositoryStats: null,
+  retentionPreview: null,
+  retentionConfirmed: false,
+  integritySubset: "5%",
   serverFormOpen: false,
   serverForm: {},
   connectionResult: null,
@@ -70,6 +81,7 @@ Alpine.data("app", () => ({
     try {
       this.appInfo = await AppService.GetAppInfo();
       this.profileOptions = await AppService.GetProfileOptions();
+      this.schedulerInstalled = await AppService.GetSchedulerStatus();
       await this.refresh();
     } catch (error) {
       this.error = this.errorMessage(error);
@@ -83,11 +95,86 @@ Alpine.data("app", () => ({
       const results = await Promise.all([AppService.GetServers(), AppService.GetProfiles()]);
       this.servers = results[0] || [];
       this.profiles = results[1] || [];
+      if (this.view === "operations") await this.loadOperations();
     } catch (error) {
       this.error = this.errorMessage(error);
     } finally {
       this.loading = false;
     }
+  },
+
+  async loadOperations() {
+    try { this.operations = await AppService.GetOperationLogs(200) || []; }
+    catch (error) { this.error = this.errorMessage(error); }
+  },
+
+  async toggleScheduler() {
+    this.maintenanceError = "";
+    try {
+      if (this.schedulerInstalled) await AppService.RemoveSchedulerRunner();
+      else await AppService.InstallSchedulerRunner();
+      this.schedulerInstalled = await AppService.GetSchedulerStatus();
+    } catch (error) { this.maintenanceError = this.errorMessage(error); }
+  },
+
+  async openMaintenance(profile) {
+    this.maintenanceProfile = profile;
+    this.maintenanceModalOpen = true;
+    this.maintenanceBusy = true;
+    this.maintenanceError = "";
+    this.preflightReport = null;
+    this.repositoryStats = null;
+    this.retentionPreview = null;
+    this.retentionConfirmed = false;
+    try {
+      await Promise.all([this.runPreflight(), this.refreshRepositoryStats()]);
+    } finally { this.maintenanceBusy = false; }
+  },
+
+  async runPreflight() {
+    if (!this.maintenanceProfile) return;
+    try { this.preflightReport = await AppService.CheckProfile(this.maintenanceProfile.id); }
+    catch (error) { this.maintenanceError = this.errorMessage(error); }
+  },
+
+  async refreshRepositoryStats() {
+    if (!this.maintenanceProfile) return;
+    try { this.repositoryStats = await AppService.GetRepositoryStats(this.maintenanceProfile.id); }
+    catch (error) { this.repositoryStats = null; }
+  },
+
+  async previewRetention() {
+    if (!this.maintenanceProfile) return;
+    this.maintenanceBusy = true;
+    this.maintenanceError = "";
+    try { this.retentionPreview = await AppService.PreviewProfileRetention(this.maintenanceProfile.id); }
+    catch (error) { this.maintenanceError = this.errorMessage(error); }
+    finally { this.maintenanceBusy = false; }
+  },
+
+  async applyRetention() {
+    if (!this.retentionConfirmed) { this.maintenanceError = "Подтвердите удаление снимков согласно политике хранения."; return; }
+    this.maintenanceBusy = true;
+    this.maintenanceError = "";
+    try {
+      this.retentionPreview = await AppService.ApplyProfileRetention(this.maintenanceProfile.id);
+      this.retentionConfirmed = false;
+      await this.refreshRepositoryStats();
+      await this.loadOperations();
+    } catch (error) { this.maintenanceError = this.errorMessage(error); }
+    finally { this.maintenanceBusy = false; }
+  },
+
+  async checkIntegrity() {
+    if (!this.maintenanceProfile) return;
+    this.maintenanceBusy = true;
+    this.maintenanceError = "";
+    try {
+      await AppService.CheckProfileRepository(this.maintenanceProfile.id, this.integritySubset);
+      this.maintenanceError = "Проверка целостности завершена успешно.";
+      await this.loadOperations();
+    } catch (error) { this.maintenanceError = this.errorMessage(error); }
+    finally { this.maintenanceBusy = false; }
   },
 
   emptyServerForm() {
@@ -347,7 +434,9 @@ Alpine.data("app", () => ({
       items: [...(preset?.items || [])].map(item => ({ ...item })),
       includePaths: [],
       excludePatterns: [],
-      storagePath: ""
+      storagePath: "",
+      retention: { enabled: false, keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 2 },
+      schedule: { enabled: false, frequency: "daily", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local" }
     };
     this.profileExcludesText = "";
     this.formError = "";
@@ -374,7 +463,9 @@ Alpine.data("app", () => ({
       preset: profile.preset || "custom",
       targets: [...(profile.targets || [])],
       items: [...(profile.items || [])].map(item => ({ ...item })),
-      storagePath: profile.storagePath || ""
+      storagePath: profile.storagePath || "",
+      retention: { enabled: false, keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 2, ...(profile.retention || {}) },
+      schedule: { enabled: false, frequency: "daily", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local", ...(profile.schedule || {}) }
     };
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
@@ -405,6 +496,7 @@ Alpine.data("app", () => ({
       });
       this.profileFormOpen = false;
       await this.refresh();
+      this.schedulerInstalled = await AppService.GetSchedulerStatus();
     } catch (error) {
       this.formError = this.errorMessage(error);
     }
