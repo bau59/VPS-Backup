@@ -17,6 +17,7 @@ type Document struct {
 	Servers  []model.Server `json:"servers"`
 	Profiles []model.Profile `json:"profiles"`
 	Operations []model.OperationLog `json:"operations"`
+	PendingBackups map[string]model.BackupCheckpoint `json:"pendingBackups,omitempty"`
 }
 
 type Store struct {
@@ -265,5 +266,20 @@ func (s *Store) UpdateOperation(id, status, message string, completedAt time.Tim
 			}
 		}
 		return fmt.Errorf("operation %q not found", id)
+	})
+}
+
+func (s *Store) SaveBackupCheckpoint(profileID string, checkpoint model.BackupCheckpoint) error {
+	return s.update(func(doc *Document) error {
+		if doc.PendingBackups == nil { doc.PendingBackups = make(map[string]model.BackupCheckpoint) }
+		doc.PendingBackups[profileID] = checkpoint
+		return nil
+	})
+}
+
+func (s *Store) DeleteBackupCheckpoint(profileID string) error {
+	return s.update(func(doc *Document) error {
+		delete(doc.PendingBackups, profileID)
+		return nil
 	})
 }
