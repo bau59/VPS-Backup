@@ -89,6 +89,11 @@ func (s *AppService) GetProfileRepositoryStatus(profileID string) (model.Profile
 	}
 	snapshots, err := client.Snapshots(ctx)
 	if err != nil {
+		status.Message = err.Error()
+		if strings.Contains(strings.ToLower(err.Error()), "already locked") || strings.Contains(strings.ToLower(err.Error()), "repository is locked") {
+			status.Busy = true
+			status.Message = "Restic-репозиторий занят другой операцией. Повторите позже."
+		}
 		return status, nil
 	}
 	status.Unlocked = true
