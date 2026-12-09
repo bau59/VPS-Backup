@@ -188,6 +188,8 @@ func (s *AppService) PreviewProfileRetention(profileID string) (model.RetentionP
 	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
+	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
+	if _, pending := s.store.Snapshot().PendingBackups[profileID]; pending { return model.RetentionPreview{}, fmt.Errorf("complete the interrupted backup before retention") }
 	args, err := retentionArgs(defaultRetentionPolicy(profile.Retention))
 	if err != nil { return model.RetentionPreview{}, err }
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -209,6 +211,8 @@ func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPre
 	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
+	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
+	if _, pending := s.store.Snapshot().PendingBackups[profileID]; pending { return model.RetentionPreview{}, fmt.Errorf("complete the interrupted backup before retention") }
 	args, err := retentionArgs(defaultRetentionPolicy(profile.Retention))
 	if err != nil { return model.RetentionPreview{}, err }
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
