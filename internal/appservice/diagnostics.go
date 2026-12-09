@@ -76,6 +76,9 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	for _, item := range profile.Items {
 		switch item.Type {
 		case model.BackupItemFiles:
+			if output, checkErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); checkErr != nil || strings.TrimSpace(output) != "available" {
+				add("tar", "error", "На сервере не найден tar.")
+			}
 			command, buildErr := backup.BuildSourceCheckCommand(item.SourcePath)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
 			output, runErr := remote.RunCommand(context.Background(), command)
@@ -85,6 +88,13 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 				add(item.Name, "error", "Источник отсутствует или недоступен для чтения: "+item.SourcePath)
 			}
 		case model.BackupItemDatabase:
+			dumpCheck, dumpCheckErr := backup.BuildDatabaseDumpCheckCommand(item.DatabaseEngine)
+			if dumpCheckErr != nil { add(item.Name, "error", dumpCheckErr.Error()); continue }
+			dumpOutput, dumpRunErr := remote.RunCommand(remoteCtx, dumpCheck)
+			if dumpRunErr != nil || strings.TrimSpace(dumpOutput) != "available" {
+				add(item.Name, "error", "Утилита экспорта базы не установлена на сервере.")
+				continue
+			}
 			command, buildErr := backup.BuildDatabaseListCommand(item.DatabaseEngine)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
 			output, runErr := remote.RunCommand(context.Background(), command)
@@ -98,6 +108,9 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			}
 		case model.BackupItemSystem:
 			hasSystem = true
+			if output, checkErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); checkErr != nil || strings.TrimSpace(output) != "available" {
+				add("tar", "error", "На сервере не найден tar.")
+			}
 			command, buildErr := backup.BuildSystemComponentCheckCommand(item.SystemComponent)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
 			output, runErr := remote.RunCommand(context.Background(), command)
