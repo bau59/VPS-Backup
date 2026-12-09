@@ -19,6 +19,15 @@ Alpine.data("app", () => ({
   formError: "",
   profileFormOpen: false,
   profileForm: {},
+  discoveryItems: [],
+  discoveryWarnings: [],
+  discoveryBusy: false,
+  discoveryVersion: 0,
+  profileBrowser: false,
+  browserItemIndex: -1,
+  backupProgress: null,
+  historyPassword: "",
+  historyRepositoryStatus: null,
   profilePathsText: "",
   profileExcludesText: "",
   browserOpen: false,
@@ -165,7 +174,10 @@ Alpine.data("app", () => ({
     this.requestDelete("server", server);
   },
 
-  async openBrowser(server) {
+  async openBrowser(server, profileBrowser = false, index = -1) {
+    this.profileBrowser = profileBrowser;
+    this.browserItemIndex = index;
+    this.selectedProfileId = "";
     this.browseServer = server;
     this.browsePath = "/";
     this.remoteEntries = [];
@@ -195,8 +207,9 @@ Alpine.data("app", () => ({
   },
 
   async addCurrentPathToProfile() {
+    if (this.profileBrowser) { this.selectRemotePath(this.browsePath); return; }
     const profile = this.profiles.find(item => item.id === this.selectedProfileId);
-    if (!profile) return;
+    if (!profile || profile.serverId !== this.browseServer?.id) return;
     const items = [...(profile.items || [])];
     if (!items.some(item => item.type === "files" && item.sourcePath === this.browsePath)) {
       items.push({
@@ -216,6 +229,54 @@ Alpine.data("app", () => ({
     }
   },
 
+  async browseProfileFiles(index = -1) {
+    const server = this.servers.find(s => s.id === this.profileForm.serverId);
+    if (!server) return;
+    await this.openBrowser(server, true, index);
+  },
+  selectRemotePath(sourcePath) {
+    const item = { id: "", name: sourcePath, type: "files", sourcePath, restorePath: sourcePath };
+    if (this.browserItemIndex >= 0) {
+      const current = this.profileForm.items[this.browserItemIndex];
+      if (current) { current.sourcePath = sourcePath; current.restorePath = sourcePath; if (!current.name) current.name = sourcePath; }
+    } else if (!this.profileForm.items.some(i => i.type === "files" && i.sourcePath === sourcePath)) {
+      this.profileForm.items.push(item);
+    }
+    this.browserOpen = false;
+  },
+  async discoverProfileItems() {
+    const version = ++this.discoveryVersion;
+    const serverId = this.profileForm.serverId;
+    this.discoveryItems = [];
+    this.discoveryWarnings = [];
+    this.discoveryBusy = !!serverId;
+    if (!serverId) return;
+    try {
+      const result = await AppService.DiscoverBackupItems(serverId);
+      if (version !== this.discoveryVersion) return;
+      this.discoveryItems = result.items || [];
+      this.discoveryWarnings = result.warnings || [];
+    } catch (error) {
+      if (version === this.discoveryVersion) this.discoveryWarnings = [this.errorMessage(error)];
+    } finally {
+      if (version === this.discoveryVersion) this.discoveryBusy = false;
+    }
+  },
+  hasDiscoveredItem(item) {
+    return this.profileForm.items.some(i => i.type === item.type && (i.type === "database" ? i.databaseName === item.databaseName && i.databaseEngine === item.databaseEngine : i.systemComponent === item.systemComponent));
+  },
+  toggleDiscoveredItem(item) {
+    if (this.hasDiscoveredItem(item)) {
+      this.profileForm.items = this.profileForm.items.filter(i => !(i.type === item.type && (i.type === "database" ? i.databaseName === item.databaseName && i.databaseEngine === item.databaseEngine : i.systemComponent === item.systemComponent)));
+    } else {
+      this.profileForm.items.push({...item, id: ""});
+    }
+  },
+  async changeProfileServer() {
+    this.profileForm.items = [];
+    this.profileForm.preset = "custom";
+    await this.discoverProfileItems();
+  },
   newBackupItem(type) {
     if (type === "files") {
       return { id: "", name: "", type: "files", sourcePath: "", restorePath: "" };
@@ -277,6 +338,7 @@ Alpine.data("app", () => ({
     this.profileForm = {
       id: "",
       name: "",
+      serverId: "",
       description: preset?.description || "",
       preset: preset?.id || "custom",
       targets: [...(preset?.targets || [])],
@@ -288,13 +350,14 @@ Alpine.data("app", () => ({
     this.profileExcludesText = "";
     this.formError = "";
     this.profileFormOpen = true;
+    this.discoverProfileItems();
   },
 
   applyProfilePreset() {
     const preset = this.profileOptions.presets.find(item => item.id === this.profileForm.preset);
     if (!preset) return;
     this.profileForm.targets = [...(preset.targets || [])];
-    this.profileForm.items = [...(preset.items || [])].map(item => ({ ...item }));
+    this.profileForm.items = this.discoveryItems.filter(item => (preset.items || []).some(p => p.type === item.type && (p.type === "database" || p.systemComponent === item.systemComponent))).map(item => ({ ...item, id: "" }));
     if (!this.profileForm.name) this.profileForm.name = preset.name;
     this.profileForm.description = preset.description;
   },
@@ -314,10 +377,12 @@ Alpine.data("app", () => ({
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
     this.profileFormOpen = true;
+    this.discoverProfileItems();
   },
 
   async saveProfile() {
     this.formError = "";
+    if (!this.profileForm.serverId) { this.formError = "Выберите сервер."; return; }
     const items = this.profileForm.items || [];
     if (items.length === 0) {
       this.formError = "Добавьте хотя бы один элемент: файлы, базу данных или компонент сервера.";
@@ -344,10 +409,12 @@ Alpine.data("app", () => ({
   },
 
   async openBackup(profile) {
+    if (!profile.serverId) { this.editProfile(profile); this.formError = "Назначьте сервер этому профилю."; return; }
+    this.backupProgress = null;
     this.backupForm = {
       profileId: profile.id,
       profileName: profile.name,
-      serverId: this.servers[0]?.id || ""
+      serverId: profile.serverId
     };
     this.backupPassword = "";
     this.backupRepositoryStatus = null;
@@ -375,6 +442,8 @@ Alpine.data("app", () => ({
     }
 
     this.backupBusy = true;
+    this.backupProgress = null;
+    let progressTimer;
     try {
       if (!this.backupRepositoryStatus?.unlocked) {
         if (!this.backupPassword) {
@@ -387,6 +456,12 @@ Alpine.data("app", () => ({
         this.backupPassword = "";
       }
 
+      progressTimer = setInterval(async () => {
+        try {
+          const progress = await AppService.GetBackupProgress(this.backupForm.profileId);
+          if (this.backupBusy) this.backupProgress = progress;
+        } catch (_) {}
+      }, 500);
       this.backupResult = await AppService.RunBackup(
         this.backupForm.serverId,
         this.backupForm.profileId
@@ -396,6 +471,7 @@ Alpine.data("app", () => ({
       this.backupError = this.errorMessage(error);
       await this.loadBackupRepositoryStatus();
     } finally {
+      clearInterval(progressTimer);
       this.backupBusy = false;
     }
   },
@@ -416,8 +492,11 @@ Alpine.data("app", () => ({
     this.historyError = "";
     this.historyBusy = true;
     this.historyModalOpen = true;
+    this.historyPassword = "";
+    this.historyRepositoryStatus = null;
     try {
-      this.historySnapshots = await AppService.GetProfileBackupHistory(profile.id) || [];
+      this.historyRepositoryStatus = await AppService.GetProfileRepositoryStatus(profile.id);
+      if (this.historyRepositoryStatus.unlocked) this.historySnapshots = await AppService.GetProfileBackupHistory(profile.id) || [];
     } catch (error) {
       this.historyError = this.errorMessage(error);
     } finally {
@@ -425,6 +504,17 @@ Alpine.data("app", () => ({
     }
   },
 
+  async unlockHistory() {
+    this.historyBusy = true;
+    this.historyError = "";
+    try {
+      this.historyRepositoryStatus = await AppService.InitializeProfileRepository(this.historyProfileId, this.historyPassword);
+      this.historyPassword = "";
+      if (!this.historyRepositoryStatus.unlocked) throw new Error("Не удалось открыть хранилище.");
+      this.historySnapshots = await AppService.GetProfileBackupHistory(this.historyProfileId) || [];
+    } catch (error) { this.historyError = this.errorMessage(error); }
+    finally { this.historyBusy = false; }
+  },
   async openRestore(snapshot) {
     this.restoreSnapshot = snapshot;
     this.restoreProfileId = this.historyProfileId;
