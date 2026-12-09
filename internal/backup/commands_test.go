@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -153,6 +154,17 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		t.Fatalf("MySQL globals command contains escaped literal quotes: %s", command)
 	}
 }
+func TestBuildMySQLGlobalsCommandHasValidBashSyntax(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is not installed")
+	}
+	command := exec.Command(bash, "-n", "-c", BuildMySQLGlobalsCommand())
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("generated MySQL globals command has invalid Bash syntax: %v: %s", err, output)
+	}
+}
+
 func TestBuildSourceCheckCommand(t *testing.T) {
 	command, err := BuildSourceCheckCommand("/srv/my app")
 	if err != nil { t.Fatal(err) }
