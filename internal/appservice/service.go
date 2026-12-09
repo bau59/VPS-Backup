@@ -942,12 +942,13 @@ func (s *AppService) DiscoverBackupItems(serverID string) (model.BackupDiscovery
 			paths := []string{}
 			for _, stream := range streams { paths = append(paths, stream.SourcePath) }
 			// Paths are fixed collector definitions, never user-supplied shell fragments.
-			command := "for p in "+strings.Join(strings.Fields(strings.Join(paths, " ")), " ")+"; do p=${p%,}; if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done"
+			command := "for p in "+strings.ReplaceAll(strings.Join(paths, " "), ",", "")+"; do p=${p%,}; if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done"
 			if item.SystemComponent == model.SystemComponentOpenGoPanel { command = streams[0].PresenceCommand }
 			output, err := remote.RunCommand(ctx, command)
 			if err != nil { result.Warnings = append(result.Warnings, item.Name+": "+err.Error()); continue }
 			if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" { continue }
-			item.SourcePath = strings.Join(paths, "; ")
+			item.SourcePath = strings.ReplaceAll(strings.TrimSpace(output), "\n", ", ")
+			if item.SystemComponent == model.SystemComponentOpenGoPanel { item.SourcePath = strings.Join(paths, "; ") }
 			result.Items = append(result.Items, item)
 		}
 	}
