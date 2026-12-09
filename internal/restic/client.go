@@ -169,30 +169,24 @@ func (c *Client) Prune(ctx context.Context) error {
 }
 
 func ParseForgetSummary(output []byte) (ForgetSummary, error) {
-	var summary ForgetSummary
-	if err := json.Unmarshal(output, &summary); err == nil {
+	type forgetGroup struct {
+		Remove []Snapshot `json:"remove"`
+		Keep []Snapshot `json:"keep"`
+	}
+	var groups []forgetGroup
+	if err := json.Unmarshal(output, &groups); err == nil {
+		summary := ForgetSummary{Remove: []Snapshot{}, Keep: []Snapshot{}}
+		for _, group := range groups {
+			summary.Remove = append(summary.Remove, group.Remove...)
+			summary.Keep = append(summary.Keep, group.Keep...)
+		}
 		return summary, nil
 	}
-	scanner := bufio.NewScanner(bytes.NewReader(output))
-	scanner.Buffer(make([]byte, 4096), 4*1024*1024)
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 { continue }
-		var message struct {
-			MessageType string `json:"message_type"`
-			Remove []Snapshot `json:"remove"`
-			Keep []Snapshot `json:"keep"`
-		}
-		if err := json.Unmarshal(line, &message); err != nil { continue }
-		if message.MessageType == "forget" || len(message.Remove) > 0 || len(message.Keep) > 0 {
-			summary.Remove = append(summary.Remove, message.Remove...)
-			summary.Keep = append(summary.Keep, message.Keep...)
-		}
+	var single forgetGroup
+	if err := json.Unmarshal(output, &single); err == nil {
+		return ForgetSummary{Remove: single.Remove, Keep: single.Keep}, nil
 	}
-	if err := scanner.Err(); err != nil { return summary, err }
-	if summary.Remove == nil { summary.Remove = []Snapshot{} }
-	if summary.Keep == nil { summary.Keep = []Snapshot{} }
-	return summary, nil
+	return ForgetSummary{}, fmt.Errorf("decode Restic forget JSON: unexpected output")
 }
 
 func (c *Client) Dump(ctx context.Context, snapshotID, filename string) ([]byte, error) {
