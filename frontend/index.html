@@ -511,15 +511,15 @@
           <strong>Состав запуска</strong>
           <span x-text="restoreSelectedItemIDs.length + ' выбрано из ' + (restoreManifest?.items || []).filter(item => !item.skipped).length"></span>
         </div>
-        <div class="backup-item-actions"><button type="button" class="button button-secondary" @click="restoreSelectedItemIDs = [...new Set((restoreManifest?.items || []).filter(item => !item.skipped).map(item => item.itemId))]">Выбрать всё</button><button type="button" class="button button-muted" @click="restoreSelectedItemIDs = []">Снять выбор</button></div>
+        <div class="backup-item-actions"><button type="button" class="button button-secondary" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedItemIDs = [...new Set((restoreManifest?.items || []).filter(item => !item.skipped).map(item => item.itemId))]">Выбрать всё</button><button type="button" class="button button-muted" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedItemIDs = []">Снять выбор</button></div>
         <template x-for="item in (restoreManifest?.items || [])" :key="item.itemId + ':' + item.kind">
           <article class="restore-item">
             <label class="restore-confirm"><input type="checkbox" :checked="restoreSelectedItemIDs.includes(item.itemId)" @change="toggleRestoreItem(item.itemId)" :disabled="restoreBusy || item.skipped"><span></span></label>
             <div>
               <strong x-text="item.name"></strong>
               <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
-              <label class="field" x-show="!item.skipped && item.type === 'files'"><span>Путь восстановления</span><input x-model.trim="item.restorePath" :disabled="restoreBusy"></label>
-              <label class="field" x-show="!item.skipped && item.type === 'database'"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" :disabled="restoreBusy"></label>
+              <label class="field" x-show="!item.skipped && item.type === 'files'"><span>Путь восстановления</span><input x-model.trim="item.restorePath" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy"></label>
+              <label class="field" x-show="!item.skipped && item.type === 'database'"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy"></label>
             </div>
             <span class="tag" :class="item.skipped ? 'tag-muted' : 'tag-ready'" x-text="item.skipped ? 'Пропущено' : 'Будет восстановлено'"></span>
           </article>
