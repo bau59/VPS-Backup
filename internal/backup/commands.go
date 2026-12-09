@@ -122,6 +122,17 @@ func BuildDatabaseDumpCommand(engine, databaseName string) (string, error) {
 	}
 }
 
+func BuildDatabaseDumpCheckCommand(engine string) (string, error) {
+	switch engine {
+	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
+		return "if command -v mariadb-dump >/dev/null 2>&1 || command -v mysqldump >/dev/null 2>&1; then printf 'available\\n'; else printf 'missing\\n'; fi", nil
+	case model.DatabaseEnginePostgreSQL:
+		return "if command -v pg_dump >/dev/null 2>&1; then printf 'available\\n'; else printf 'missing\\n'; fi", nil
+	default:
+		return "", fmt.Errorf("unsupported database engine %q", engine)
+	}
+}
+
 func BuildMySQLGlobalsCommand() string {
 	query := "SELECT CONCAT(QUOTE(User), CHAR(9), QUOTE(Host)) FROM mysql.user " +
 		"WHERE User NOT IN ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint') " +
