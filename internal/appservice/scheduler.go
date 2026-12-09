@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/bau59/vps-backup/internal/model"
 	"github.com/google/uuid"
