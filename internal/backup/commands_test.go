@@ -143,7 +143,7 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		`create=$("$client" --batch --skip-column-names -e "SHOW CREATE USER $user@$host")`,
 		`grants=$("$client" --batch --skip-column-names -e "SHOW GRANTS FOR $user@$host")`,
 		`printf '%s\n' "$create"`,
-		`done <<EOF\n$users\nEOF`,
+		"done <<EOF\n$users\nEOF",
 	} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("MySQL globals command %q does not contain %q", command, expected)

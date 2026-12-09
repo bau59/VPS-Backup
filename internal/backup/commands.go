@@ -147,7 +147,7 @@ func BuildMySQLGlobalsCommand() string {
 		"create=$(\"$client\" --batch --skip-column-names -e \"SHOW CREATE USER $user@$host\") || exit 1; " +
 		"printf '%s\\n' \"$create\" | cut -f2- | sed 's/;*$/;/'; " +
 		"grants=$(\"$client\" --batch --skip-column-names -e \"SHOW GRANTS FOR $user@$host\") || exit 1; " +
-		"printf '%s\\n' \"$grants\" | sed 's/;*$/;/'; done <<EOF\\n$users\\nEOF"
+		"printf '%s\\n' \"$grants\" | sed 's/;*$/;/'; done <<EOF\n$users\nEOF"
 }
 
 func BuildPostgreSQLGlobalsCommand() string {

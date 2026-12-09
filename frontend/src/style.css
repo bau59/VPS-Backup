@@ -435,3 +435,20 @@ button:disabled { cursor: not-allowed; opacity: .55; }
     flex: 1 1 180px;
   }
 }
+
+.field input[type="checkbox"],
+.field input[type="radio"],
+.restore-confirm input[type="checkbox"],
+.restore-confirm input[type="radio"] {
+  appearance: auto;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+}
+.field input[type="checkbox"]:focus,
+.field input[type="radio"]:focus,
+.restore-confirm input[type="checkbox"]:focus,
+.restore-confirm input[type="radio"]:focus {
+  box-shadow: none;
+}
