@@ -32,7 +32,7 @@ func (s *AppService) CheckProfile(profileID string) (model.PreflightReport, erro
 	} else if free, freeErr := diskFreeBytes(profile.StoragePath); freeErr != nil {
 		add("Свободное место", "warning", freeErr.Error())
 	} else {
-		add("Свободное место", "ok", fmt.Sprintf("Свободно %s", formatBytes(free)))
+		add("Свободное место", "ok", fmt.Sprintf("Свободно %s", formatSize(free)))
 	}
 
 	repositoryStatus, repoErr := s.GetProfileRepositoryStatus(profile.ID)
@@ -193,4 +193,12 @@ func (s *AppService) GetRepositoryStats(profileID string) (model.RepositoryStats
 
 func toBackupSnapshot(snapshot restic.Snapshot) model.BackupSnapshot {
 	return model.BackupSnapshot{ID:snapshot.ID,ShortID:snapshot.ShortID,Time:snapshot.Time,Hostname:snapshot.Hostname,Username:snapshot.Username,Tags:snapshot.Tags,Paths:snapshot.Paths}
+}
+
+func formatSize(value uint64) string {
+	const unit = 1024
+	if value < unit { return fmt.Sprintf("%d B", value) }
+	div, exp := uint64(unit), 0
+	for n := value / unit; n >= unit; n /= unit { div *= unit; exp++ }
+	return fmt.Sprintf("%.1f %ciB", float64(value)/float64(div), "KMGTPE"[exp])
 }
