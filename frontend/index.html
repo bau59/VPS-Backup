@@ -588,7 +588,7 @@
       </div>
       <div class="repository-status">
         <div class="repository-status-head"><strong>Проверка целостности</strong></div>
-        <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset"><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
+        <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset"><option value="structure">Только структура</option><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
         <button class="button button-secondary" @click="checkIntegrity()" :disabled="maintenanceBusy">Запустить restic check</button>
       </div>
       <div class="repository-status">
