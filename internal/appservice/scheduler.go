@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -136,7 +137,9 @@ func (s *AppService) InstallSchedulerRunner() error {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil { return err }
 		plist := "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.bau59.vps-backup.scheduler</string><key>ProgramArguments</key><array><string>" + xmlEscape(executable) + "</string><string>--scheduler</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>"
 		if err := os.WriteFile(path, []byte(plist), 0600); err != nil { return err }
-		uid := fmt.Sprint(os.Getuid())
+		currentUser, userErr := user.Current()
+		if userErr != nil { return userErr }
+		uid := currentUser.Uid
 		_ = exec.Command("launchctl", "bootout", "gui/"+uid, path).Run()
 		if output, err := exec.Command("launchctl", "bootstrap", "gui/"+uid, path).CombinedOutput(); err != nil { return fmt.Errorf("load LaunchAgent: %w: %s", err, strings.TrimSpace(string(output))) }
 		return nil
@@ -144,6 +147,7 @@ func (s *AppService) InstallSchedulerRunner() error {
 		taskCommand := fmt.Sprintf("\"%s\" --scheduler", executable)
 		output, err := exec.Command("schtasks.exe", "/Create", "/SC", "ONLOGON", "/TN", schedulerTaskName, "/TR", taskCommand, "/F").CombinedOutput()
 		if err != nil { return fmt.Errorf("create scheduled task: %w: %s", err, strings.TrimSpace(string(output))) }
+		if output, err := exec.Command("schtasks.exe", "/Run", "/TN", schedulerTaskName).CombinedOutput(); err != nil { return fmt.Errorf("start scheduler task: %w: %s", err, strings.TrimSpace(string(output))) }
 		return nil
 	default:
 		return fmt.Errorf("background scheduler is not supported on %s", runtime.GOOS)
@@ -162,7 +166,7 @@ func (s *AppService) RemoveSchedulerRunner() error {
 	case "darwin":
 		path, err := schedulerLaunchAgentPath()
 		if err != nil { return err }
-		_ = exec.Command("launchctl", "bootout", "gui/"+fmt.Sprint(os.Getuid()), path).Run()
+		_ = exec.Command("launchctl", "bootout", "gui/"+schedulerUID(), path).Run()
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) { return err }
 		return nil
 	case "windows":
@@ -198,4 +202,10 @@ func xmlEscape(value string) string {
 	value = strings.ReplaceAll(value, "<", "&lt;")
 	value = strings.ReplaceAll(value, ">", "&gt;")
 	return value
+}
+
+func schedulerUID() string {
+	currentUser, err := user.Current()
+	if err != nil { return "" }
+	return currentUser.Uid
 }
