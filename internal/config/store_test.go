@@ -134,3 +134,22 @@ func TestBackupCheckpointSurvivesReopenAndOtherWrites(t *testing.T) {
 	if err := first.Reload(); err != nil { t.Fatal(err) }
 	if _, ok := first.Snapshot().PendingBackups["profile"]; ok { t.Fatal("checkpoint not deleted") }
 }
+
+func TestOperationLockExcludesAnotherStore(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "config.json")
+	a, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	b, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	unlock, err := a.AcquireOperationLock()
+	if err != nil { t.Fatal(err) }
+	if other, err := b.AcquireOperationLock(); err == nil {
+		other()
+		unlock()
+		t.Fatal("second operation acquired the same lock")
+	}
+	unlock()
+	unlock, err = b.AcquireOperationLock()
+	if err != nil { t.Fatal(err) }
+	unlock()
+}
