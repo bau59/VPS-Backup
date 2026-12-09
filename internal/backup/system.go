@@ -355,9 +355,10 @@ func BuildSystemComponentCheckCommand(component string) (string, error) {
 		for _, raw := range strings.Split(stream.SourcePath, ",") {
 			value := strings.TrimSpace(raw)
 			if value == "" { continue }
-			if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\x00\r\n;|&$(){}") {
+			if strings.ContainsAny(value, "\x00\r\n;|&$(){}") || strings.Contains(value, "/../") || value == ".." {
 				return "", fmt.Errorf("invalid built-in component path %q", value)
 			}
+			if !strings.HasPrefix(value, "/") { value = "/" + value }
 			paths = append(paths, value)
 		}
 	}
@@ -377,9 +378,10 @@ func BuildSystemComponentSizeCommand(component string) (string, error) {
 		for _, raw := range strings.Split(stream.SourcePath, ",") {
 			value := strings.TrimSpace(raw)
 			if value == "" { continue }
-			if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\x00\r\n;|&$(){}") {
+			if strings.ContainsAny(value, "\x00\r\n;|&$(){}") || strings.Contains(value, "/../") || value == ".." {
 				return "", fmt.Errorf("invalid built-in component path %q", value)
 			}
+			if !strings.HasPrefix(value, "/") { value = "/" + value }
 			paths = append(paths, value)
 		}
 	}
