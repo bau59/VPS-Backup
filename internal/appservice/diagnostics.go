@@ -21,7 +21,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	if server, err := s.findServer(profileForLog.ServerID); err == nil { serverName = server.Name }
 	defer func() {
 		status, message := "success", "Предварительная проверка завершена."
-		if resultErr != nil { status, message = "error", resultErr.Error() } else if report.Errors > 0 { status, message = "warning", fmt.Sprintf("Найдено ошибок: %d, предупреждений: %d", report.Errors, report.Warnings) }
+		if resultErr != nil { status, message = "error", resultErr.Error() } else if report.Errors > 0 { status, message = "error", fmt.Sprintf("Найдено ошибок: %d, предупреждений: %d", report.Errors, report.Warnings) } else if report.Warnings > 0 { status, message = "warning", fmt.Sprintf("Проверка завершена с предупреждениями: %d", report.Warnings) }
 		s.recordOperation("preflight", profileForLog, serverName, status, message, started, 0)
 	}()
 	profile, err := s.findProfile(profileID)
