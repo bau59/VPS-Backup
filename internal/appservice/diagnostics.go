@@ -81,7 +81,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			}
 			command, buildErr := backup.BuildSourceCheckCommand(item.SourcePath)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
-			output, runErr := remote.RunCommand(context.Background(), command)
+			output, runErr := remote.RunCommand(remoteCtx, command)
 			if runErr != nil { add(item.Name, "error", runErr.Error()) } else if strings.TrimSpace(output) == "readable" {
 				add(item.Name, "ok", "Источник существует и доступен для чтения.")
 			} else {
@@ -97,7 +97,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			}
 			command, buildErr := backup.BuildDatabaseListCommand(item.DatabaseEngine)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
-			output, runErr := remote.RunCommand(context.Background(), command)
+			output, runErr := remote.RunCommand(remoteCtx, command)
 			if runErr != nil { add(item.Name, "error", runErr.Error()); continue }
 			names, available := backup.ParseDatabaseList(output)
 			if !available { add(item.Name, "error", "Клиент СУБД недоступен или сервер базы данных не отвечает."); continue }
@@ -113,7 +113,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			}
 			command, buildErr := backup.BuildSystemComponentCheckCommand(item.SystemComponent)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
-			output, runErr := remote.RunCommand(context.Background(), command)
+			output, runErr := remote.RunCommand(remoteCtx, command)
 			if runErr != nil { add(item.Name, "error", runErr.Error()) } else if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" {
 				add(item.Name, "warning", "Компонент не обнаружен на сервере.")
 			} else { add(item.Name, "ok", "Найдено: "+strings.ReplaceAll(strings.TrimSpace(output), "\\n", ", ")) }
