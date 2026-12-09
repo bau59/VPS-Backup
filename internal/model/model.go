@@ -270,6 +270,7 @@ type BackupProgress struct {
 	ProfileID   string `json:"profileId"`
 	Stage       string `json:"stage"`
 	CurrentItem string `json:"currentItem,omitempty"`
+	CurrentTask int `json:"currentTask"`
 	Completed   int    `json:"completed"`
 	Total       int    `json:"total"`
 	Bytes       int64  `json:"bytes"`
