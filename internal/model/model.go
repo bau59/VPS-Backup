@@ -260,3 +260,11 @@ type BackupDiscovery struct {
  Items []BackupItem `json:"items"`
  Warnings []string `json:"warnings"`
 }
+
+type BackupProgress struct {
+ ProfileID string `json:"profileId"`
+ Stage string `json:"stage"`
+ Completed int `json:"completed"`
+ Total int `json:"total"`
+ Bytes int64 `json:"bytes"`
+}
