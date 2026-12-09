@@ -138,6 +138,8 @@ func retentionArgs(policy model.RetentionPolicy) ([]string, error) {
 }
 
 func (s *AppService) PreviewProfileRetention(profileID string) (model.RetentionPreview, error) {
+	if !backupRunMu.TryLock() { return model.RetentionPreview{}, fmt.Errorf("another backup or restore operation is already running") }
+	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
 	args, err := retentionArgs(profile.Retention)
@@ -157,6 +159,8 @@ func (s *AppService) PreviewProfileRetention(profileID string) (model.RetentionP
 
 func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPreview, error) {
 	started := time.Now().UTC()
+	if !backupRunMu.TryLock() { return model.RetentionPreview{}, fmt.Errorf("another backup or restore operation is already running") }
+	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
 	args, err := retentionArgs(profile.Retention)
@@ -178,6 +182,8 @@ func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPre
 
 func (s *AppService) CheckProfileRepository(profileID, readDataSubset string) error {
 	started := time.Now().UTC()
+	if !backupRunMu.TryLock() { return fmt.Errorf("another backup or restore operation is already running") }
+	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
