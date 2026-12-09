@@ -97,6 +97,13 @@ func scheduleDueAt(schedule model.BackupSchedule, now time.Time) (time.Time, boo
 		if int(localNow.Weekday()) != schedule.Weekday { return time.Time{}, false }
 	case "monthly":
 		if localNow.Day() != schedule.DayOfMonth { return time.Time{}, false }
+	case "interval":
+		if schedule.IntervalMinutes < 15 || schedule.StartAt.IsZero() { return time.Time{}, false }
+		start := schedule.StartAt.In(location)
+		interval := time.Duration(schedule.IntervalMinutes) * time.Minute
+		if localNow.Before(start) { return time.Time{}, false }
+		elapsed := localNow.Sub(start)
+		scheduledAt = start.Add((elapsed / interval) * interval)
 	default:
 		return time.Time{}, false
 	}
