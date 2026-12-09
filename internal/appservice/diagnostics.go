@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,11 +37,14 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 		switch status { case "ok": report.Passed++; case "warning": report.Warnings++; default: report.Errors++ }
 	}
 
+	var freeBytes uint64
 	if info, statErr := os.Stat(profile.StoragePath); statErr != nil || !info.IsDir() {
 		add("Локальное хранилище", "error", "Папка хранения недоступна: "+profile.StoragePath)
 	} else if free, freeErr := diskFreeBytes(profile.StoragePath); freeErr != nil {
 		add("Свободное место", "warning", freeErr.Error())
 	} else {
+		freeBytes = free
+		report.FreeBytes = free
 		add("Свободное место", "ok", fmt.Sprintf("Свободно %s", formatSize(free)))
 	}
 
@@ -79,6 +83,12 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			if output, checkErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); checkErr != nil || strings.TrimSpace(output) != "available" {
 				add("tar", "error", "На сервере не найден tar.")
 			}
+			sizeCommand, sizeErr := backup.BuildSourceSizeCommand(item.SourcePath)
+			if sizeErr == nil {
+				if output, sizeRunErr := remote.RunCommand(remoteCtx, sizeCommand); sizeRunErr == nil {
+					if value, parseErr := strconv.ParseUint(strings.TrimSpace(output), 10, 64); parseErr == nil { report.EstimatedBytes += value }
+				}
+			}
 			command, buildErr := backup.BuildSourceCheckCommand(item.SourcePath)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
 			output, runErr := remote.RunCommand(remoteCtx, command)
@@ -103,7 +113,15 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			if !available { add(item.Name, "error", "Клиент СУБД недоступен или сервер базы данных не отвечает."); continue }
 			found := false
 			for _, name := range names { if item.DatabaseName == "*" || name == item.DatabaseName { found = true; break } }
-			if found { add(item.Name, "ok", "База данных доступна для резервирования.") } else {
+			if found {
+				sizeCommand, sizeErr := backup.BuildDatabaseSizeCommand(item.DatabaseEngine, item.DatabaseName)
+				if sizeErr == nil {
+					if output, sizeRunErr := remote.RunCommand(remoteCtx, sizeCommand); sizeRunErr == nil {
+						if value, parseErr := strconv.ParseUint(strings.TrimSpace(output), 10, 64); parseErr == nil { report.EstimatedBytes += value }
+					}
+				}
+				add(item.Name, "ok", "База данных доступна для резервирования.")
+			} else {
 				add(item.Name, "error", "Выбранная база не найдена или нет прав на просмотр списка баз.")
 			}
 		case model.BackupItemSystem:
@@ -116,10 +134,21 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			output, runErr := remote.RunCommand(remoteCtx, command)
 			if runErr != nil { add(item.Name, "error", runErr.Error()) } else if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" {
 				add(item.Name, "warning", "Компонент не обнаружен на сервере.")
-			} else { add(item.Name, "ok", "Найдено: "+strings.ReplaceAll(strings.TrimSpace(output), "\\n", ", ")) }
+			} else {
+				sizeCommand, sizeErr := backup.BuildSystemComponentSizeCommand(item.SystemComponent)
+				if sizeErr == nil {
+					if sizeOutput, sizeRunErr := remote.RunCommand(remoteCtx, sizeCommand); sizeRunErr == nil {
+						if value, parseErr := strconv.ParseUint(strings.TrimSpace(sizeOutput), 10, 64); parseErr == nil { report.EstimatedBytes += value }
+					}
+				}
+				add(item.Name, "ok", "Найдено: "+strings.ReplaceAll(strings.TrimSpace(output), "\\n", ", "))
+			}
 		}
 	}
 	if hasSystem && !isRoot { add("Права root", "error", "Системные компоненты требуют SSH-подключения root.") }
+	if freeBytes > 0 && report.EstimatedBytes > 0 && freeBytes < report.EstimatedBytes {
+		add("Свободное место", "warning", "Свободного места меньше оценочного размера выбранных источников. Restic может сжать и дедуплицировать данные, но запас хранилища рекомендуется увеличить.")
+	}
 	return finishPreflight(report), nil
 }
 
