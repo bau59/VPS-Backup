@@ -21,7 +21,8 @@ type SystemStream struct {
 
 func BuildSystemComponentStreams(component string, excludes []string) ([]SystemStream, error) {
 	archive := func(name, filename, kind string, paths, patterns []string) (SystemStream, error) {
-		command, err := buildSystemTarCommand(paths, patterns, true)
+		commandPaths := append([]string{}, paths...)
+		command, err := buildSystemTarCommand(commandPaths, patterns, true)
 		if err != nil {
 			return SystemStream{}, err
 		}
