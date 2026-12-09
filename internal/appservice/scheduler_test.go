@@ -21,6 +21,8 @@ func TestScheduleDueAt(t *testing.T) {
 		{name:"weekly due",schedule:model.BackupSchedule{Enabled:true,Frequency:"weekly",Time:"02:00",Weekday:int(time.Wednesday),Timezone:"UTC"},want:true},
 		{name:"weekly wrong day",schedule:model.BackupSchedule{Enabled:true,Frequency:"weekly",Time:"02:00",Weekday:int(time.Tuesday),Timezone:"UTC"},want:false},
 		{name:"monthly due",schedule:model.BackupSchedule{Enabled:true,Frequency:"monthly",Time:"02:00",DayOfMonth:9,Timezone:"UTC"},want:true},
+		{name:"interval due",schedule:model.BackupSchedule{Enabled:true,Frequency:"interval",IntervalMinutes:60,StartAt:time.Date(2026,12,9,1,0,0,0,location),Timezone:"UTC"},want:true},
+		{name:"interval not yet due",schedule:model.BackupSchedule{Enabled:true,Frequency:"interval",IntervalMinutes:60,StartAt:time.Date(2026,12,9,3,30,0,0,location),Timezone:"UTC"},want:false},
 		{name:"disabled",schedule:model.BackupSchedule{Enabled:false,Frequency:"daily",Time:"02:00",Timezone:"UTC"},want:false},
 	}
 	for _, test := range tests {
