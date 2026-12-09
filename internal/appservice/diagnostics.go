@@ -157,7 +157,7 @@ func (s *AppService) PreviewProfileRetention(profileID string) (model.RetentionP
 	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
-	args, err := retentionArgs(profile.Retention)
+	args, err := retentionArgs(defaultRetentionPolicy(profile.Retention))
 	if err != nil { return model.RetentionPreview{}, err }
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -233,4 +233,15 @@ func formatSize(value uint64) string {
 	div, exp := uint64(unit), 0
 	for n := value / unit; n >= unit; n /= unit { div *= unit; exp++ }
 	return fmt.Sprintf("%.1f %ciB", float64(value)/float64(div), "KMGTPE"[exp])
+}
+
+func defaultRetentionPolicy(policy model.RetentionPolicy) model.RetentionPolicy {
+	if policy.KeepLast == 0 && policy.KeepDaily == 0 && policy.KeepWeekly == 0 && policy.KeepMonthly == 0 && policy.KeepYearly == 0 {
+		policy.KeepLast = 7
+		policy.KeepDaily = 7
+		policy.KeepWeekly = 4
+		policy.KeepMonthly = 12
+		policy.KeepYearly = 2
+	}
+	return policy
 }
