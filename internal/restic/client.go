@@ -2,7 +2,6 @@ package restic
 
 import (
 	"bytes"
-	"bufio"
 	"strconv"
 	"context"
 	"encoding/json"
