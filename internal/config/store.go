@@ -252,3 +252,18 @@ func (s *Store) Operations(limit int) []model.OperationLog {
 	}
 	return operations
 }
+
+func (s *Store) UpdateOperation(id, status, message string, completedAt time.Time, durationMillis int64) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Operations {
+			if doc.Operations[i].ID == id {
+				doc.Operations[i].Status = status
+				doc.Operations[i].Message = message
+				doc.Operations[i].CompletedAt = completedAt.UTC()
+				doc.Operations[i].DurationMillis = durationMillis
+				return nil
+			}
+		}
+		return fmt.Errorf("operation %q not found", id)
+	})
+}
