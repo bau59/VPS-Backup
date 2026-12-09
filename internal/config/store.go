@@ -15,6 +15,7 @@ type Document struct {
 	Version  int            `json:"version"`
 	Servers  []model.Server `json:"servers"`
 	Profiles []model.Profile `json:"profiles"`
+	Operations []model.OperationLog `json:"operations"`
 }
 
 type Store struct {
@@ -38,6 +39,7 @@ func OpenAt(filename string) (*Store, error) {
 			Version:  1,
 			Servers:  []model.Server{},
 			Profiles: []model.Profile{},
+			Operations: []model.OperationLog{},
 		},
 	}
 
@@ -63,6 +65,9 @@ func OpenAt(filename string) (*Store, error) {
 	}
 	if store.document.Profiles == nil {
 		store.document.Profiles = []model.Profile{}
+	}
+	if store.document.Operations == nil {
+		store.document.Operations = []model.OperationLog{}
 	}
 	return store, nil
 }
@@ -181,4 +186,27 @@ func clone(doc Document) Document {
 	var result Document
 	_ = json.Unmarshal(data, &result)
 	return result
+}
+
+func (s *Store) AppendOperation(operation model.OperationLog) error {
+	return s.update(func(doc *Document) error {
+		doc.Operations = append(doc.Operations, operation)
+		if len(doc.Operations) > 500 {
+			doc.Operations = append([]model.OperationLog{}, doc.Operations[len(doc.Operations)-500:]...)
+		}
+		return nil
+	})
+}
+
+func (s *Store) Operations(limit int) []model.OperationLog {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	operations := append([]model.OperationLog{}, s.document.Operations...)
+	if limit > 0 && len(operations) > limit {
+		operations = operations[len(operations)-limit:]
+	}
+	for left, right := 0, len(operations)-1; left < right; left, right = left+1, right-1 {
+		operations[left], operations[right] = operations[right], operations[left]
+	}
+	return operations
 }
