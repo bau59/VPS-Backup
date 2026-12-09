@@ -362,7 +362,8 @@ Alpine.data("app", () => ({
     }
   },
   async changeProfileServer() {
-    this.profileForm.items = [];
+    const existing = this.profiles.find(profile => profile.id === this.profileForm.id);
+    if (!existing || existing.serverId) this.profileForm.items = [];
     this.profileForm.preset = "custom";
     await this.discoverProfileItems();
   },
