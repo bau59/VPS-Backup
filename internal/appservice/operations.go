@@ -8,7 +8,14 @@ import (
 )
 
 func (s *AppService) GetOperationLogs(limit int) []model.OperationLog {
-	return s.store.Operations(limit)
+	all := s.store.Operations(500)
+	visible := make([]model.OperationLog, 0, len(all))
+	for _, operation := range all {
+		if operation.Kind == "schedule" { continue }
+		visible = append(visible, operation)
+		if limit > 0 && len(visible) >= limit { break }
+	}
+	return visible
 }
 
 func (s *AppService) recordOperation(kind string, profile model.Profile, serverName, status, message string, started time.Time, bytes int64) {
