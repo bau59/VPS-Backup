@@ -563,6 +563,7 @@
         <div class="repository-status-head"><strong>Предварительная проверка профиля</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
         <div class="browser-state" x-show="!preflightReport && maintenanceBusy">Проверка сервера и источников…</div>
         <div class="history-item-head" x-show="preflightReport"><span x-text="preflightReport?.passed + ' успешно'"></span><span x-text="preflightReport?.warnings + ' предупреждений'"></span><span x-text="preflightReport?.errors + ' ошибок'"></span></div>
+        <p x-show="preflightReport?.freeBytes" x-text="'Свободно: ' + formatBytes(preflightReport?.freeBytes || 0) + (preflightReport?.estimatedBytes ? ' · Оценка источников: ' + formatBytes(preflightReport?.estimatedBytes || 0) : '')"></p>
         <template x-for="check in (preflightReport?.checks || [])" :key="check.name">
           <article class="restore-item"><div><strong x-text="check.name"></strong><small x-text="check.message"></small></div><span class="tag" :class="check.status==='ok' ? 'tag-ready' : (check.status==='warning' ? 'tag-muted' : 'tag-warning')" x-text="check.status"></span></article>
         </template>
