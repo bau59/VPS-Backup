@@ -1,0 +1,32 @@
+package appservice
+
+import (
+	"testing"
+	"time"
+
+	"github.com/bau59/vps-backup/internal/model"
+)
+
+func TestScheduleDueAt(t *testing.T) {
+	location, err := time.LoadLocation("UTC")
+	if err != nil { t.Fatal(err) }
+	now := time.Date(2026, 12, 9, 3, 0, 0, 0, location)
+	tests := []struct {
+		name string
+		schedule model.BackupSchedule
+		want bool
+	}{
+		{name:"daily due",schedule:model.BackupSchedule{Enabled:true,Frequency:"daily",Time:"02:00",Timezone:"UTC"},want:true},
+		{name:"daily not yet due",schedule:model.BackupSchedule{Enabled:true,Frequency:"daily",Time:"04:00",Timezone:"UTC"},want:false},
+		{name:"weekly due",schedule:model.BackupSchedule{Enabled:true,Frequency:"weekly",Time:"02:00",Weekday:int(time.Wednesday),Timezone:"UTC"},want:true},
+		{name:"weekly wrong day",schedule:model.BackupSchedule{Enabled:true,Frequency:"weekly",Time:"02:00",Weekday:int(time.Tuesday),Timezone:"UTC"},want:false},
+		{name:"monthly due",schedule:model.BackupSchedule{Enabled:true,Frequency:"monthly",Time:"02:00",DayOfMonth:9,Timezone:"UTC"},want:true},
+		{name:"disabled",schedule:model.BackupSchedule{Enabled:false,Frequency:"daily",Time:"02:00",Timezone:"UTC"},want:false},
+	}
+	for _, test := range tests {
+		t.Run(test.name,func(t *testing.T) {
+			_, got := scheduleDueAt(test.schedule,now)
+			if got != test.want { t.Fatalf("scheduleDueAt() = %v, want %v",got,test.want) }
+		})
+	}
+}
