@@ -90,11 +90,14 @@ func TestStoreDeleteOperations(t *testing.T) {
 func TestStoreCapsAndReturnsNewestOperationsFirst(t *testing.T) {
 	store, err := OpenAt(filepath.Join(t.TempDir(), "config.json"))
 	if err != nil { t.Fatal(err) }
-	for i := 0; i < 510; i++ {
-		if err := store.AppendOperation(model.OperationLog{ID: fmt.Sprint(i), Kind: "backup", StartedAt: time.Unix(int64(i), 0)}); err != nil { t.Fatal(err) }
+	seed := make([]model.OperationLog, 510)
+	for i := range seed {
+		seed[i] = model.OperationLog{ID: fmt.Sprint(i), Kind: "backup", StartedAt: time.Unix(int64(i), 0)}
 	}
+	if err := store.update(func(doc *Document) error { doc.Operations = seed; return nil }); err != nil { t.Fatal(err) }
+	if err := store.AppendOperation(model.OperationLog{ID:"510",Kind:"backup",StartedAt:time.Unix(510,0)}); err != nil { t.Fatal(err) }
 	operations := store.Operations(3)
-	if len(operations) != 3 || operations[0].ID != "509" || operations[2].ID != "507" {
+	if len(operations) != 3 || operations[0].ID != "510" || operations[2].ID != "508" {
 		t.Fatalf("unexpected operation order: %#v", operations)
 	}
 	if got := len(store.Snapshot().Operations); got != 500 { t.Fatalf("stored operation count = %d, want 500", got) }
