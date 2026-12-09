@@ -137,6 +137,7 @@ type ForgetSummary struct {
 func (c *Client) CheckReadDataSubset(ctx context.Context, subset string) error {
 	subset = strings.TrimSpace(subset)
 	if subset == "" { subset = "5%" }
+	if subset == "structure" { return c.Check(ctx) }
 	if subset == "all" {
 		_, err := c.run(ctx, "check", "--read-data")
 		return err
