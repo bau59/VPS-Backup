@@ -55,9 +55,11 @@ func (s *AppService) CheckProfile(profileID string) (model.PreflightReport, erro
 	remote, _, err := sshclient.Dial(cfg)
 	if err != nil { add("SSH", "error", err.Error()); return finishPreflight(report), nil }
 	defer remote.Close()
+	remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer remoteCancel()
 	add("SSH", "ok", "Подключение установлено.")
 
-	uid, uidErr := remote.RunCommand(context.Background(), "id -u")
+	uid, uidErr := remote.RunCommand(remoteCtx, "id -u")
 	isRoot := uidErr == nil && strings.TrimSpace(uid) == "0"
 	hasSystem := false
 	for _, item := range profile.Items {
