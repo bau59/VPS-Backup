@@ -87,16 +87,15 @@ func scheduleDueAt(schedule model.BackupSchedule, now time.Time) (time.Time, boo
 		if err != nil { return time.Time{}, false }
 		location = loaded
 	}
-	clock, err := time.Parse("15:04", schedule.Time)
-	if err != nil { return time.Time{}, false }
 	localNow := now.In(location)
-	scheduledAt := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), clock.Hour(), clock.Minute(), 0, 0, location)
+	var scheduledAt time.Time
 	switch schedule.Frequency {
-	case "daily":
-	case "weekly":
-		if int(localNow.Weekday()) != schedule.Weekday { return time.Time{}, false }
-	case "monthly":
-		if localNow.Day() != schedule.DayOfMonth { return time.Time{}, false }
+	case "daily", "weekly", "monthly":
+		clock, err := time.Parse("15:04", schedule.Time)
+		if err != nil { return time.Time{}, false }
+		scheduledAt = time.Date(localNow.Year(), localNow.Month(), localNow.Day(), clock.Hour(), clock.Minute(), 0, 0, location)
+		if schedule.Frequency == "weekly" && int(localNow.Weekday()) != schedule.Weekday { return time.Time{}, false }
+		if schedule.Frequency == "monthly" && localNow.Day() != schedule.DayOfMonth { return time.Time{}, false }
 	case "interval":
 		if schedule.IntervalMinutes < 15 || schedule.StartAt.IsZero() { return time.Time{}, false }
 		start := schedule.StartAt.In(location)
