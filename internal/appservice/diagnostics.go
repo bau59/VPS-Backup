@@ -178,7 +178,7 @@ func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPre
 	defer backupRunMu.Unlock()
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
-	args, err := retentionArgs(profile.Retention)
+	args, err := retentionArgs(defaultRetentionPolicy(profile.Retention))
 	if err != nil { return model.RetentionPreview{}, err }
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
