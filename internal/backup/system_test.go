@@ -135,3 +135,11 @@ func TestBuildSystemComponentCheckCommand(t *testing.T) {
 	}
 	if _, err := BuildSystemComponentCheckCommand("unknown"); err == nil { t.Fatal("expected unknown component rejection") }
 }
+
+func TestBuildSystemComponentSizeCommand(t *testing.T) {
+	command, err := BuildSystemComponentSizeCommand(model.SystemComponentCaddy)
+	if err != nil { t.Fatal(err) }
+	for _, expected := range []string{"id -u", "du -sb", "/etc/caddy", "/var/lib/caddy"} {
+		if !strings.Contains(command, expected) { t.Fatalf("system size command missing %q: %s", expected, command) }
+	}
+}
