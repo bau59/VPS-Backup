@@ -63,6 +63,8 @@ Alpine.data("app", () => ({
   restoreServerId: "",
   restoreConfirmed: false,
   restoreResult: null,
+  restoreProgress: null,
+  restoreSelectedItemIDs: [],
 
   async init() {
     try {
@@ -523,6 +525,8 @@ Alpine.data("app", () => ({
     this.restoreManifest = null;
     this.restoreError = "";
     this.restoreResult = null;
+    this.restoreProgress = null;
+    this.restoreSelectedItemIDs = [];
     this.restoreConfirmed = false;
     this.restoreBusy = true;
     this.restoreModalOpen = true;
@@ -531,6 +535,7 @@ Alpine.data("app", () => ({
         this.restoreProfileId,
         snapshot.id
       );
+      this.restoreSelectedItemIDs = [...new Set((this.restoreManifest.items || []).filter(item => !item.skipped).map(item => item.itemId))];
     } catch (error) {
       this.restoreError = this.errorMessage(error);
     } finally {
@@ -549,19 +554,44 @@ Alpine.data("app", () => ({
       return;
     }
 
+    if (!this.restoreSelectedItemIDs.length) {
+      this.restoreError = "Выберите хотя бы один элемент для восстановления.";
+      return;
+    }
     this.restoreBusy = true;
     this.restoreResult = null;
+    this.restoreProgress = null;
+    let progressTimer;
     try {
-      this.restoreResult = await AppService.RestoreBackupRun(
+      const overrides = (this.restoreManifest.items || []).filter(item => this.restoreSelectedItemIDs.includes(item.itemId)).map(item => ({
+        itemId: item.itemId,
+        restorePath: item.type === "files" ? item.restorePath : "",
+        restoreDatabaseName: item.type === "database" ? item.restoreDatabaseName : ""
+      }));
+      progressTimer = setInterval(async () => {
+        try {
+          const progress = await AppService.GetRestoreProgress(this.restoreProfileId);
+          if (this.restoreBusy) this.restoreProgress = progress;
+        } catch (_) {}
+      }, 500);
+      this.restoreResult = await AppService.RestoreBackupItems(
         this.restoreServerId,
         this.restoreProfileId,
-        this.restoreSnapshot.id
+        this.restoreSnapshot.id,
+        this.restoreSelectedItemIDs,
+        overrides
       );
     } catch (error) {
       this.restoreError = this.errorMessage(error);
     } finally {
+      clearInterval(progressTimer);
       this.restoreBusy = false;
     }
+  },
+
+  toggleRestoreItem(itemID) {
+    if (this.restoreSelectedItemIDs.includes(itemID)) this.restoreSelectedItemIDs = this.restoreSelectedItemIDs.filter(id => id !== itemID);
+    else this.restoreSelectedItemIDs.push(itemID);
   },
 
   async cancelRestore() {
