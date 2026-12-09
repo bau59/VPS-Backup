@@ -103,6 +103,10 @@
                   <span class="muted" x-show="!profile.items || profile.items.length===0">Элементы не настроены</span>
                 </div>
               </div>
+              <div class="target-tags">
+                <span class="tag" x-show="profile.schedule?.enabled" x-text="'Расписание: ' + profile.schedule.frequency + ' · ' + profile.schedule.time"></span>
+                <span class="tag" x-show="profile.retention?.enabled">Автоочистка Restic</span>
+              </div>
               <div class="profile-paths">
                 <strong>Папка хранения на этом компьютере</strong>
                 <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
