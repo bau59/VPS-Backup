@@ -126,3 +126,20 @@ func TestBuildSystemComponentPresenceCommandRequiresAbsolutePath(t *testing.T) {
 		t.Fatal("expected absolute path validation error")
 	}
 }
+
+func TestBuildSystemComponentCheckCommand(t *testing.T) {
+	command, err := BuildSystemComponentCheckCommand(model.SystemComponentCaddy)
+	if err != nil { t.Fatal(err) }
+	for _, expected := range []string{"id -u", "/etc/caddy", "/var/lib/caddy", "missing"} {
+		if !strings.Contains(command, expected) { t.Fatalf("component check command missing %q: %s", expected, command) }
+	}
+	if _, err := BuildSystemComponentCheckCommand("unknown"); err == nil { t.Fatal("expected unknown component rejection") }
+}
+
+func TestBuildSystemComponentSizeCommand(t *testing.T) {
+	command, err := BuildSystemComponentSizeCommand(model.SystemComponentCaddy)
+	if err != nil { t.Fatal(err) }
+	for _, expected := range []string{"id -u", "du -sb", "/etc/caddy", "/var/lib/caddy"} {
+		if !strings.Contains(command, expected) { t.Fatalf("system size command missing %q: %s", expected, command) }
+	}
+}

@@ -1,6 +1,8 @@
 package appservice
 
 import (
+	"context"
+	"github.com/bau59/vps-backup/internal/backup"
 	"errors"
 	"fmt"
 	"os"
@@ -37,7 +39,7 @@ func New() (*AppService, error) {
 func (s *AppService) GetAppInfo() model.AppInfo {
 	return model.AppInfo{
 		Name:    "VPS Backup",
-		Version: "0.2.0",
+		Version: "0.4.0",
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}
@@ -50,11 +52,27 @@ func (s *AppService) GetServers() ([]model.Server, error) {
 func (s *AppService) GetProfiles() ([]model.Profile, error) {
 	profiles := s.store.Snapshot().Profiles
 	for i := range profiles {
+		if profiles[i].Retention.KeepLast == 0 && profiles[i].Retention.KeepDaily == 0 && profiles[i].Retention.KeepWeekly == 0 && profiles[i].Retention.KeepMonthly == 0 && profiles[i].Retention.KeepYearly == 0 {
+			profiles[i].Retention.KeepLast = 7
+			profiles[i].Retention.KeepDaily = 7
+			profiles[i].Retention.KeepWeekly = 4
+			profiles[i].Retention.KeepMonthly = 12
+			profiles[i].Retention.KeepYearly = 2
+		}
+		if profiles[i].Schedule.Frequency == "" { profiles[i].Schedule.Frequency = "daily" }
+		if profiles[i].Schedule.Time == "" { profiles[i].Schedule.Time = "02:00" }
+		if profiles[i].Schedule.Timezone == "" { profiles[i].Schedule.Timezone = "Local" }
+		if profiles[i].Schedule.IntervalMinutes == 0 { profiles[i].Schedule.IntervalMinutes = 60 }
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
-		if profiles[i].Items == nil {
+		if len(profiles[i].Items) == 0 {
 			profiles[i].Items = legacyBackupItems(profiles[i])
+			if len(profiles[i].Items) == 0 {
+				for _, preset := range s.GetProfileOptions().Presets {
+					if preset.ID == profiles[i].Preset { profiles[i].Items = preset.Items; break }
+				}
+			}
 		}
 		if profiles[i].Items == nil {
 			profiles[i].Items = []model.BackupItem{}
@@ -380,6 +398,11 @@ func (s *AppService) DeleteServer(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("server ID is required")
 	}
+	for _, profile := range s.store.Snapshot().Profiles {
+		if profile.ServerID == id {
+			return fmt.Errorf("server is used by profile %q", profile.Name)
+		}
+	}
 	if err := s.store.DeleteServer(id); err != nil {
 		return err
 	}
@@ -445,6 +468,40 @@ func (s *AppService) ListRemoteDirectory(serverID, remotePath string) ([]model.R
 }
 
 func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
+	input.ServerID = strings.TrimSpace(input.ServerID)
+	if input.Retention.Enabled {
+		if _, err := retentionArgs(input.Retention); err != nil { return model.Profile{}, fmt.Errorf("invalid retention policy: %w", err) }
+	}
+	if input.Schedule.Enabled {
+		if _, err := time.Parse("15:04", input.Schedule.Time); err != nil { return model.Profile{}, fmt.Errorf("schedule time must use HH:MM format") }
+		switch input.Schedule.Frequency {
+		case "daily":
+		case "weekly":
+			if input.Schedule.Weekday < 0 || input.Schedule.Weekday > 6 { return model.Profile{}, fmt.Errorf("schedule weekday must be between 0 and 6") }
+		case "monthly":
+			if input.Schedule.DayOfMonth < 1 || input.Schedule.DayOfMonth > 28 { return model.Profile{}, fmt.Errorf("schedule day must be between 1 and 28") }
+		case "interval":
+			if input.Schedule.IntervalMinutes < 15 || input.Schedule.IntervalMinutes > 10080 { return model.Profile{}, fmt.Errorf("schedule interval must be between 15 minutes and 7 days") }
+			if input.Schedule.StartAt.IsZero() { input.Schedule.StartAt = time.Now().UTC() }
+		default:
+			return model.Profile{}, fmt.Errorf("unsupported schedule frequency %q", input.Schedule.Frequency)
+		}
+		if input.Schedule.Timezone == "" { input.Schedule.Timezone = "Local" }
+		if input.Schedule.Timezone != "Local" {
+			if _, err := time.LoadLocation(input.Schedule.Timezone); err != nil { return model.Profile{}, fmt.Errorf("invalid schedule timezone: %w", err) }
+		}
+	}
+	if _, err := s.findServer(input.ServerID); err != nil {
+		return model.Profile{}, fmt.Errorf("select a source server: %w", err)
+	}
+	for _, existing := range s.store.Snapshot().Profiles {
+		if existing.ID == input.ID && existing.ServerID != "" && existing.ServerID != input.ServerID {
+			return model.Profile{}, fmt.Errorf("profile source server cannot be changed; create another profile")
+		}
+	}
+	if len(input.Items) == 0 {
+		return model.Profile{}, fmt.Errorf("add at least one backup item")
+	}
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" {
 		return model.Profile{}, fmt.Errorf("profile name is required")
@@ -876,4 +933,83 @@ func validateServerInput(input model.ServerInput, requireFingerprint bool) error
 		return fmt.Errorf("verify and trust the SSH host key before saving this server")
 	}
 	return nil
+}
+
+func (s *AppService) DiscoverBackupItems(serverID string) (model.BackupDiscovery, error) {
+	result := model.BackupDiscovery{Items: []model.BackupItem{}, Warnings: []string{}}
+	server, err := s.findServer(serverID)
+	if err != nil { return result, err }
+	cfg, err := s.sshConfig(model.ServerInput{
+		ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username,
+		AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	})
+	if err != nil { return result, err }
+	remote, _, err := sshclient.Dial(cfg)
+	if err != nil { return result, err }
+	defer remote.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	mysqlEngineOutput, mysqlEngineErr := remote.RunCommand(ctx,
+		"if command -v mariadb >/dev/null 2>&1; then printf 'mariadb\\n'; " +
+			"elif command -v mysql >/dev/null 2>&1; then if mysql --version 2>&1 | grep -qi mariadb; then printf 'mariadb\\n'; else printf 'mysql\\n'; fi; fi")
+	if mysqlEngineErr != nil {
+		result.Warnings = append(result.Warnings, "MySQL/MariaDB: "+mysqlEngineErr.Error())
+	} else if engine := strings.TrimSpace(mysqlEngineOutput); engine == model.DatabaseEngineMySQL || engine == model.DatabaseEngineMariaDB {
+		command, buildErr := backup.BuildDatabaseListCommand(engine)
+		if buildErr != nil { return result, buildErr }
+		output, runErr := remote.RunCommand(ctx, command)
+		if runErr != nil { result.Warnings = append(result.Warnings, engine+": "+runErr.Error()) } else if names, available := backup.ParseDatabaseList(output); available {
+			for _, name := range names {
+				result.Items = append(result.Items, model.BackupItem{
+					Type: model.BackupItemDatabase, Name: name, DatabaseEngine: engine,
+					DatabaseName: name, RestoreDatabaseName: name,
+				})
+			}
+		}
+	}
+
+	pgCommand, err := backup.BuildDatabaseListCommand(model.DatabaseEnginePostgreSQL)
+	if err != nil { return result, err }
+	pgOutput, pgErr := remote.RunCommand(ctx, pgCommand)
+	if pgErr != nil {
+		result.Warnings = append(result.Warnings, "PostgreSQL: "+pgErr.Error())
+	} else if names, available := backup.ParseDatabaseList(pgOutput); available {
+		for _, name := range names {
+			result.Items = append(result.Items, model.BackupItem{
+				Type: model.BackupItemDatabase, Name: name, DatabaseEngine: model.DatabaseEnginePostgreSQL,
+				DatabaseName: name, RestoreDatabaseName: name,
+			})
+		}
+	}
+
+	uid, err := remote.RunCommand(ctx, "id -u")
+	if err != nil { return result, err }
+	if strings.TrimSpace(uid) != "0" {
+		result.Warnings = append(result.Warnings, "Для обнаружения системных компонентов требуется SSH-подключение root.")
+		return result, nil
+	}
+
+	seenComponents := make(map[string]struct{})
+	for _, preset := range s.GetProfileOptions().Presets {
+		if preset.ID != model.ProfilePresetFullVPS && preset.ID != model.ProfilePresetOpenGoPanel { continue }
+		for _, item := range preset.Items {
+			if item.Type != model.BackupItemSystem { continue }
+			if _, exists := seenComponents[item.SystemComponent]; exists { continue }
+			seenComponents[item.SystemComponent] = struct{}{}
+			command, buildErr := backup.BuildSystemComponentCheckCommand(item.SystemComponent)
+			if buildErr != nil { return result, buildErr }
+			output, runErr := remote.RunCommand(ctx, command)
+			if runErr != nil {
+				result.Warnings = append(result.Warnings, item.Name+": "+runErr.Error())
+				continue
+			}
+			output = strings.TrimSpace(output)
+			if output == "" || output == "missing" { continue }
+			item.SourcePath = strings.ReplaceAll(output, "\\n", ", ")
+			result.Items = append(result.Items, item)
+		}
+	}
+	return result, nil
 }

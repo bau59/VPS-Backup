@@ -106,6 +106,9 @@ type RemoteEntry struct {
 }
 
 type Profile struct {
+	ServerID string `json:"serverId"`
+	Retention RetentionPolicy `json:"retention"`
+	Schedule BackupSchedule `json:"schedule"`
 	ID              string       `json:"id"`
 	Name            string       `json:"name"`
 	Description     string       `json:"description,omitempty"`
@@ -158,6 +161,8 @@ type ProfileRepositoryStatus struct {
 	Initialized    bool   `json:"initialized"`
 	PasswordStored bool   `json:"passwordStored"`
 	Unlocked       bool   `json:"unlocked"`
+	Busy           bool   `json:"busy"`
+	Message        string `json:"message,omitempty"`
 	SnapshotCount  int    `json:"snapshotCount"`
 }
 
@@ -194,6 +199,7 @@ type BackupRunResult struct {
 	TotalItems         int                `json:"totalItems"`
 	ManifestSnapshotID string             `json:"manifestSnapshotId"`
 	SkippedItems       []string           `json:"skippedItems,omitempty"`
+	RetentionWarning   string             `json:"retentionWarning,omitempty"`
 	Items              []BackupItemResult `json:"items"`
 }
 
@@ -253,4 +259,114 @@ type AppInfo struct {
 	Version string `json:"version"`
 	OS      string `json:"os"`
 	Arch    string `json:"arch"`
+}
+
+type BackupDiscovery struct {
+ Items []BackupItem `json:"items"`
+ Warnings []string `json:"warnings"`
+}
+
+type BackupProgress struct {
+ ProfileID string `json:"profileId"`
+ Stage string `json:"stage"`
+ Completed int `json:"completed"`
+ Total int `json:"total"`
+ Bytes int64 `json:"bytes"`
+}
+
+type RetentionPolicy struct {
+	Enabled bool `json:"enabled"`
+	KeepLast int `json:"keepLast"`
+	KeepDaily int `json:"keepDaily"`
+	KeepWeekly int `json:"keepWeekly"`
+	KeepMonthly int `json:"keepMonthly"`
+	KeepYearly int `json:"keepYearly"`
+}
+
+type BackupSchedule struct {
+	Enabled bool `json:"enabled"`
+	Frequency string `json:"frequency"`
+	IntervalMinutes int `json:"intervalMinutes"`
+	StartAt time.Time `json:"startAt,omitempty"`
+	Time string `json:"time"`
+	Weekday int `json:"weekday"`
+	DayOfMonth int `json:"dayOfMonth"`
+	Timezone string `json:"timezone"`
+}
+
+type PreflightCheck struct {
+	Name string `json:"name"`
+	Status string `json:"status"`
+	Message string `json:"message"`
+}
+
+type PreflightReport struct {
+	ProfileID string `json:"profileId"`
+	ProfileName string `json:"profileName"`
+	ServerName string `json:"serverName"`
+	CheckedAt time.Time `json:"checkedAt"`
+	FreeBytes uint64 `json:"freeBytes"`
+	EstimatedBytes uint64 `json:"estimatedBytes"`
+	Checks []PreflightCheck `json:"checks"`
+	Passed int `json:"passed"`
+	Warnings int `json:"warnings"`
+	Errors int `json:"errors"`
+}
+
+type RetentionPreview struct {
+	ProfileID string `json:"profileId"`
+	ToRemove []BackupSnapshot `json:"toRemove"`
+	ToKeep []BackupSnapshot `json:"toKeep"`
+	Output string `json:"output,omitempty"`
+}
+
+type RepositoryStats struct {
+	ProfileID string `json:"profileId"`
+	TotalSizeBytes int64 `json:"totalSizeBytes"`
+	TotalFileCount int64 `json:"totalFileCount"`
+	SnapshotCount int `json:"snapshotCount"`
+}
+
+type OperationLog struct {
+	ID string `json:"id"`
+	Kind string `json:"kind"`
+	ProfileID string `json:"profileId,omitempty"`
+	ProfileName string `json:"profileName,omitempty"`
+	ServerName string `json:"serverName,omitempty"`
+	Status string `json:"status"`
+	Message string `json:"message,omitempty"`
+	StartedAt time.Time `json:"startedAt"`
+	CompletedAt time.Time `json:"completedAt"`
+	DurationMillis int64 `json:"durationMillis"`
+	Bytes int64 `json:"bytes,omitempty"`
+}
+
+type RestoreProgress struct {
+	ProfileID string `json:"profileId"`
+	Stage string `json:"stage"`
+	Completed int `json:"completed"`
+	Total int `json:"total"`
+	Bytes int64 `json:"bytes"`
+}
+
+type RestoreOverride struct {
+	ItemID string `json:"itemId"`
+	RestorePath string `json:"restorePath,omitempty"`
+	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
+}
+
+type RestoreConflict struct {
+	ItemID string `json:"itemId"`
+	Name string `json:"name"`
+	Target string `json:"target"`
+	Status string `json:"status"`
+	Message string `json:"message"`
+}
+
+type RestoreConflictReport struct {
+	ServerName string `json:"serverName"`
+	CheckedAt time.Time `json:"checkedAt"`
+	Items []RestoreConflict `json:"items"`
+	Conflicts int `json:"conflicts"`
+	Warnings int `json:"warnings"`
 }

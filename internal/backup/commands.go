@@ -122,6 +122,17 @@ func BuildDatabaseDumpCommand(engine, databaseName string) (string, error) {
 	}
 }
 
+func BuildDatabaseDumpCheckCommand(engine string) (string, error) {
+	switch engine {
+	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
+		return "if command -v mariadb-dump >/dev/null 2>&1 || command -v mysqldump >/dev/null 2>&1; then printf 'available\\n'; else printf 'missing\\n'; fi", nil
+	case model.DatabaseEnginePostgreSQL:
+		return "if command -v pg_dump >/dev/null 2>&1; then printf 'available\\n'; else printf 'missing\\n'; fi", nil
+	default:
+		return "", fmt.Errorf("unsupported database engine %q", engine)
+	}
+}
+
 func BuildMySQLGlobalsCommand() string {
 	query := "SELECT CONCAT(QUOTE(User), CHAR(9), QUOTE(Host)) FROM mysql.user " +
 		"WHERE User NOT IN ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint') " +
@@ -186,4 +197,47 @@ func shellJoin(args []string) string {
 
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
+}
+
+func BuildSourceCheckCommand(sourcePath string) (string, error) {
+	sourcePath = path.Clean(strings.TrimSpace(sourcePath))
+	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, "\x00\r\n") {
+		return "", fmt.Errorf("source path must be absolute")
+	}
+	quoted := shellQuote(sourcePath)
+	return "if [ -e " + quoted + " ] || [ -L " + quoted + " ]; then " +
+		"if [ -r " + quoted + " ]; then printf 'readable\\n'; else printf 'unreadable\\n'; fi; " +
+		"else printf 'missing\\n'; fi", nil
+}
+
+func BuildSourceSizeCommand(sourcePath string) (string, error) {
+	sourcePath = path.Clean(strings.TrimSpace(sourcePath))
+	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, "\x00\r\n") {
+		return "", fmt.Errorf("source path must be absolute")
+	}
+	return "du -sb -- " + shellQuote(sourcePath) + " 2>/dev/null | awk '{sum += $1} END {print sum+0}'", nil
+}
+
+func BuildDatabaseSizeCommand(engine, databaseName string) (string, error) {
+	databaseName = strings.TrimSpace(databaseName)
+	if databaseName == "" { return "", fmt.Errorf("database name is required") }
+	switch engine {
+	case model.DatabaseEngineMySQL, model.DatabaseEngineMariaDB:
+		filter := "table_schema NOT IN ('information_schema','performance_schema','sys','mysql')"
+		if databaseName != "*" {
+			escaped := strings.ReplaceAll(databaseName, "'", "''")
+			filter = "table_schema = '" + escaped + "'"
+		}
+		query := "SELECT COALESCE(SUM(data_length + index_length),0) FROM information_schema.tables WHERE " + filter
+		return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; elif command -v mysql >/dev/null 2>&1; then client=mysql; else exit 127; fi; \"$client\" --batch --skip-column-names -e " + shellQuote(query), nil
+	case model.DatabaseEnginePostgreSQL:
+		query := "SELECT COALESCE(SUM(pg_database_size(datname)),0) FROM pg_database WHERE datistemplate = false AND datallowconn = true"
+		if databaseName != "*" {
+			escaped := strings.ReplaceAll(databaseName, "'", "''")
+			query = "SELECT pg_database_size('" + escaped + "')"
+		}
+		return postgresUserCommand("psql -X -A -t -q -c "+shellQuote(query), "psql", true), nil
+	default:
+		return "", fmt.Errorf("unsupported database engine %q", engine)
+	}
 }

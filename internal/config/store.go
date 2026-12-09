@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/bau59/vps-backup/internal/model"
 )
@@ -15,6 +16,7 @@ type Document struct {
 	Version  int            `json:"version"`
 	Servers  []model.Server `json:"servers"`
 	Profiles []model.Profile `json:"profiles"`
+	Operations []model.OperationLog `json:"operations"`
 }
 
 type Store struct {
@@ -38,6 +40,7 @@ func OpenAt(filename string) (*Store, error) {
 			Version:  1,
 			Servers:  []model.Server{},
 			Profiles: []model.Profile{},
+			Operations: []model.OperationLog{},
 		},
 	}
 
@@ -63,6 +66,9 @@ func OpenAt(filename string) (*Store, error) {
 	}
 	if store.document.Profiles == nil {
 		store.document.Profiles = []model.Profile{}
+	}
+	if store.document.Operations == nil {
+		store.document.Operations = []model.OperationLog{}
 	}
 	return store, nil
 }
@@ -127,15 +133,56 @@ func (s *Store) update(fn func(*Document) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	next := clone(s.document)
-	if err := fn(&next); err != nil {
-		return err
-	}
-	if err := s.write(next); err != nil {
-		return err
-	}
+	unlock, err := s.acquireFileLock()
+	if err != nil { return err }
+	defer unlock()
+
+	latest, err := s.readDocument()
+	if err != nil { return err }
+	next := clone(latest)
+	if err := fn(&next); err != nil { return err }
+	if err := s.write(next); err != nil { return err }
 	s.document = next
 	return nil
+}
+
+func (s *Store) Reload() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	latest, err := s.readDocument()
+	if err != nil { return err }
+	s.document = latest
+	return nil
+}
+
+func (s *Store) readDocument() (Document, error) {
+	data, err := os.ReadFile(s.filename)
+	if err != nil { return Document{}, fmt.Errorf("read configuration: %w", err) }
+	var doc Document
+	if err := json.Unmarshal(data, &doc); err != nil { return Document{}, fmt.Errorf("decode configuration %s: %w", s.filename, err) }
+	if doc.Servers == nil { doc.Servers = []model.Server{} }
+	if doc.Profiles == nil { doc.Profiles = []model.Profile{} }
+	if doc.Operations == nil { doc.Operations = []model.OperationLog{} }
+	return doc, nil
+}
+
+func (s *Store) acquireFileLock() (func(), error) {
+	lockPath := s.filename + ".lock"
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err == nil {
+			_ = file.Close()
+			return func() { _ = os.Remove(lockPath) }, nil
+		}
+		if !os.IsExist(err) { return nil, fmt.Errorf("acquire configuration lock: %w", err) }
+		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > 5*time.Minute {
+			_ = os.Remove(lockPath)
+			continue
+		}
+		if time.Now().After(deadline) { return nil, fmt.Errorf("timed out waiting for configuration lock") }
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func (s *Store) write(doc Document) error {
@@ -181,4 +228,42 @@ func clone(doc Document) Document {
 	var result Document
 	_ = json.Unmarshal(data, &result)
 	return result
+}
+
+func (s *Store) AppendOperation(operation model.OperationLog) error {
+	return s.update(func(doc *Document) error {
+		doc.Operations = append(doc.Operations, operation)
+		if len(doc.Operations) > 500 {
+			doc.Operations = append([]model.OperationLog{}, doc.Operations[len(doc.Operations)-500:]...)
+		}
+		return nil
+	})
+}
+
+func (s *Store) Operations(limit int) []model.OperationLog {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	operations := append([]model.OperationLog{}, s.document.Operations...)
+	if limit > 0 && len(operations) > limit {
+		operations = operations[len(operations)-limit:]
+	}
+	for left, right := 0, len(operations)-1; left < right; left, right = left+1, right-1 {
+		operations[left], operations[right] = operations[right], operations[left]
+	}
+	return operations
+}
+
+func (s *Store) UpdateOperation(id, status, message string, completedAt time.Time, durationMillis int64) error {
+	return s.update(func(doc *Document) error {
+		for i := range doc.Operations {
+			if doc.Operations[i].ID == id {
+				doc.Operations[i].Status = status
+				doc.Operations[i].Message = message
+				doc.Operations[i].CompletedAt = completedAt.UTC()
+				doc.Operations[i].DurationMillis = durationMillis
+				return nil
+			}
+		}
+		return fmt.Errorf("operation %q not found", id)
+	})
 }

@@ -41,11 +41,13 @@ func TestSaveProfileNormalizesPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	profile, err := service.SaveProfile(model.Profile{
+	profile, err := service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:            "production",
 		Preset:          model.ProfilePresetFullVPS,
 		StoragePath:     storageDir,
+		Items: []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/etc"}, {Type: model.BackupItemFiles, SourcePath: "/home"}, {Type: model.BackupItemDatabase, DatabaseName: "*"}},
 		Targets:         []string{model.BackupTargetFiles, model.BackupTargetDatabases, model.BackupTargetFiles},
 		IncludePaths:    []string{"/etc/", "/home", "/etc"},
 		ExcludePatterns: []string{" *.log ", "", "cache/"},
@@ -80,8 +82,9 @@ func TestSaveProfileNormalizesTypedItemsAndDerivesTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	profile, err := service.SaveProfile(model.Profile{
+	profile, err := service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:        "site",
 		Preset:      model.ProfilePresetCustom,
 		StoragePath: t.TempDir(),
@@ -134,6 +137,7 @@ func TestSaveProfileRejectsInvalidBackupItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
 	tests := []struct {
 		name string
@@ -158,7 +162,7 @@ func TestSaveProfileRejectsInvalidBackupItem(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := service.SaveProfile(model.Profile{
+			_, err := service.SaveProfile(model.Profile{ServerID: "test-server",
 				Name:        "invalid",
 				StoragePath: t.TempDir(),
 				Items:       []model.BackupItem{test.item},
@@ -176,8 +180,9 @@ func TestSaveProfileRejectsRelativePaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:         "invalid",
 		Targets:      []string{model.BackupTargetFiles},
 		StoragePath:  t.TempDir(),
@@ -196,8 +201,9 @@ func TestSaveProfilesCannotShareStorageDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:        "first",
 		StoragePath: storageDir,
 		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/first"}},
@@ -206,7 +212,7 @@ func TestSaveProfilesCannotShareStorageDirectory(t *testing.T) {
 		t.Fatalf("save first profile: %v", err)
 	}
 
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:        "second",
 		StoragePath: storageDir,
 		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/second"}},
@@ -219,7 +225,7 @@ func TestSaveProfilesCannotShareStorageDirectory(t *testing.T) {
 	if err := os.Mkdir(nestedPath, 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:        "nested",
 		StoragePath: nestedPath,
 		Items:       []model.BackupItem{{Type: model.BackupItemFiles, SourcePath: "/srv/nested"}},
@@ -235,8 +241,9 @@ func TestSaveProfileRequiresStorageDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:    "missing-storage",
 		Targets: []string{model.BackupTargetFiles},
 	})
@@ -256,8 +263,9 @@ func TestSaveProfileRejectsNonDirectoryStoragePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",
 		Name:        "invalid-storage",
 		Targets:     []string{model.BackupTargetFiles},
 		StoragePath: filePath,
@@ -273,8 +281,9 @@ func TestSaveProfileRejectsUnknownTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{Name: "invalid", Targets: []string{"unknown"}})
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",Name: "invalid", Targets: []string{"unknown"}})
 	if err == nil {
 		t.Fatal("expected unknown backup target validation error")
 	}
@@ -286,8 +295,9 @@ func TestSaveProfileRequiresTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
-	_, err = service.SaveProfile(model.Profile{Name: "empty"})
+	_, err = service.SaveProfile(model.Profile{ServerID: "test-server",Name: "empty"})
 	if err == nil {
 		t.Fatal("expected empty target validation error")
 	}
@@ -302,6 +312,7 @@ func TestGetProfilesProvidesDefaultsForLegacyProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
 	profiles, err := service.GetProfiles()
 	if err != nil {
@@ -335,6 +346,7 @@ func TestGetProfilesConvertsLegacyTargetsToItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
 	profiles, err := service.GetProfiles()
 	if err != nil {
@@ -361,6 +373,7 @@ func TestGetProfileOptionsIncludesOpenGoPanelPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &AppService{store: store, vault: securestore.New()}
+	if err := store.UpsertServer(model.Server{ID: "test-server"}); err != nil { t.Fatal(err) }
 
 	options := service.GetProfileOptions()
 	var found bool
@@ -476,4 +489,21 @@ func TestPrepareBackupTasksBuildsSystemComponentStreams(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProfileServerBinding(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil { t.Fatal(err) }
+	s := &AppService{store: store, vault: securestore.New()}
+	for _, id := range []string{"a", "b"} {
+		if err := store.UpsertServer(model.Server{ID:id}); err != nil { t.Fatal(err) }
+	}
+	p := model.Profile{Name:"files", StoragePath:t.TempDir(), Items: []model.BackupItem{{Type:model.BackupItemFiles, SourcePath:"/srv"}}}
+	if _, err := s.SaveProfile(p); err == nil { t.Fatal("missing server accepted") }
+	p.ServerID = "a"
+	p, err = s.SaveProfile(p)
+	if err != nil { t.Fatal(err) }
+	p.ServerID = "b"
+	if _, err := s.SaveProfile(p); err == nil { t.Fatal("server reassignment accepted") }
+	if err := s.DeleteServer("a"); err == nil { t.Fatal("deleted server referenced by profile") }
 }

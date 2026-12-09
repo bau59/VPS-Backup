@@ -1,19 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- Add native Windows and macOS application icons from a shared source design.
-- Add reusable backup profile presets and target selection for applications, databases, users, system configuration, Docker, web servers, Open Go Panel and custom paths.
-- Keep profiles independent of server connections and preserve compatibility with existing profile configuration.
-- Clarify that profiles store a backup plan until backup and restore execution is implemented.
+- Bind every backup profile to exactly one SSH server while allowing multiple profiles per server.
+- Discover actual databases and installed system components from the selected server; choose file and directory sources through the SFTP browser.
+- Add profile preflight checks for SSH, source access, dump utilities, root permissions, Restic state, estimated source size and local free space.
+- Add profile-specific Restic retention policies with dry-run preview and automatic forget/prune after a successful backup manifest.
+- Add repository statistics and structural, subset and full-data integrity checks.
+- Add selective restore, destination overrides, cancellation and live transfer progress.
+- Add daily, weekly, monthly and custom interval schedules with native background runners for systemd user services, macOS LaunchAgents and Windows Task Scheduler.
+- Add persistent operation history for backup, restore, preflight, retention, integrity checks and scheduled runs.
+- Serialize local configuration updates across the GUI and background scheduler processes.
+
+## 0.3.0
+
+- Add typed backup items and manifest-based full VPS backup and restore.
+- Stream files and database exports directly into Restic without staging SQL dumps on the source VPS.
+- Add system-component collectors for Open Go Panel, Caddy/Nginx, users, systemd, cron, Docker, SSH and firewall.
+- Add Restic repository initialization, history, cancellation and restore confirmation.
 
 ## 0.1.1
 
-- Package macOS builds as installable `.app` bundles in `.dmg` and `.zip` archives.
+- Package macOS builds as installable .app bundles in .dmg and .zip archives.
 - Validate macOS bundle metadata, executable architecture, code signature, and installer contents in CI.
 - Document macOS installation and in-place updates without deleting local configuration or Keychain credentials.
 
-## Unreleased
+## 0.1.0
 
 - Initial Wails v3 desktop scaffold.
 - SSH password and private-key authentication.

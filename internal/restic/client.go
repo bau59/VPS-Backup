@@ -2,6 +2,7 @@ package restic
 
 import (
 	"bytes"
+	"strconv"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -120,6 +121,84 @@ func (c *Client) Snapshots(ctx context.Context) ([]Snapshot, error) {
 func (c *Client) Check(ctx context.Context) error {
 	_, err := c.run(ctx, "check")
 	return err
+}
+
+type Stats struct {
+	TotalSize int64 `json:"total_size"`
+	TotalFileCount int64 `json:"total_file_count"`
+	SnapshotsCount int `json:"snapshots_count"`
+}
+
+type ForgetSummary struct {
+	Remove []Snapshot `json:"remove"`
+	Keep []Snapshot `json:"keep"`
+}
+
+func (c *Client) CheckReadDataSubset(ctx context.Context, subset string) error {
+	subset = strings.TrimSpace(subset)
+	if subset == "" { subset = "5%" }
+	if subset == "structure" { return c.Check(ctx) }
+	if subset == "all" {
+		_, err := c.run(ctx, "check", "--read-data")
+		return err
+	}
+	if strings.Contains(subset, "/") {
+		parts := strings.Split(subset, "/")
+		if len(parts) != 2 { return fmt.Errorf("read data subset must use n/t notation") }
+		n, errN := strconv.Atoi(parts[0])
+		total, errTotal := strconv.Atoi(parts[1])
+		if errN != nil || errTotal != nil || n < 1 || total < 1 || n > total || total > 256 {
+			return fmt.Errorf("read data subset n/t values must be positive, n <= t, and t <= 256")
+		}
+	} else {
+		if !strings.HasSuffix(subset, "%") { return fmt.Errorf("read data subset must be all, n/t, or a percentage such as 5%%") }
+		value := strings.TrimSuffix(subset, "%")
+		percentage, err := strconv.ParseFloat(value, 64)
+		if err != nil || percentage <= 0 || percentage > 100 { return fmt.Errorf("read data subset percentage must be greater than 0 and at most 100") }
+	}
+	_, err := c.run(ctx, "check", "--read-data-subset", subset)
+	return err
+}
+
+func (c *Client) Stats(ctx context.Context) (Stats, error) {
+	output, err := c.run(ctx, "stats", "--mode", "raw-data", "--json")
+	if err != nil { return Stats{}, err }
+	var result Stats
+	if err := json.Unmarshal(output, &result); err != nil {
+		return Stats{}, fmt.Errorf("decode Restic repository statistics: %w", err)
+	}
+	return result, nil
+}
+
+func (c *Client) Forget(ctx context.Context, args ...string) ([]byte, error) {
+	commandArgs := append([]string{"forget", "--json"}, args...)
+	return c.run(ctx, commandArgs...)
+}
+
+func (c *Client) Prune(ctx context.Context) error {
+	_, err := c.run(ctx, "prune")
+	return err
+}
+
+func ParseForgetSummary(output []byte) (ForgetSummary, error) {
+	type forgetGroup struct {
+		Remove []Snapshot `json:"remove"`
+		Keep []Snapshot `json:"keep"`
+	}
+	var groups []forgetGroup
+	if err := json.Unmarshal(output, &groups); err == nil {
+		summary := ForgetSummary{Remove: []Snapshot{}, Keep: []Snapshot{}}
+		for _, group := range groups {
+			summary.Remove = append(summary.Remove, group.Remove...)
+			summary.Keep = append(summary.Keep, group.Keep...)
+		}
+		return summary, nil
+	}
+	var single forgetGroup
+	if err := json.Unmarshal(output, &single); err == nil {
+		return ForgetSummary{Remove: single.Remove, Keep: single.Keep}, nil
+	}
+	return ForgetSummary{}, fmt.Errorf("decode Restic forget JSON: unexpected output")
 }
 
 func (c *Client) Dump(ctx context.Context, snapshotID, filename string) ([]byte, error) {

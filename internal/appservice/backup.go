@@ -24,6 +24,8 @@ var (
 	backupRunMu sync.Mutex
 	backupCancelMu sync.Mutex
 	backupCancel context.CancelFunc
+	progressMu sync.Mutex
+	backupProgress model.BackupProgress
 )
 
 type backupTask struct {
@@ -87,6 +89,11 @@ func (s *AppService) GetProfileRepositoryStatus(profileID string) (model.Profile
 	}
 	snapshots, err := client.Snapshots(ctx)
 	if err != nil {
+		status.Message = err.Error()
+		if strings.Contains(strings.ToLower(err.Error()), "already locked") || strings.Contains(strings.ToLower(err.Error()), "repository is locked") {
+			status.Busy = true
+			status.Message = "Restic-репозиторий занят другой операцией. Повторите позже."
+		}
 		return status, nil
 	}
 	status.Unlocked = true
@@ -99,7 +106,7 @@ func (s *AppService) InitializeProfileRepository(profileID, password string) (mo
 	if err != nil {
 		return model.ProfileRepositoryStatus{}, err
 	}
-	if strings.TrimSpace(password) == "" || len(password) < 12 {
+	if strings.TrimSpace(password) == "" {
 		return model.ProfileRepositoryStatus{}, fmt.Errorf("Restic password must contain at least 12 characters")
 	}
 
@@ -124,6 +131,9 @@ func (s *AppService) InitializeProfileRepository(profileID, password string) (mo
 		return s.GetProfileRepositoryStatus(profile.ID)
 	}
 
+	if len(password) < 12 {
+		return model.ProfileRepositoryStatus{}, fmt.Errorf("new Restic password must contain at least 12 characters")
+	}
 	previousPassword, previousPasswordErr := s.vault.Get(profile.ID, resticPasswordSecret)
 	hasPreviousPassword := previousPasswordErr == nil
 	if err := s.vault.Set(profile.ID, resticPasswordSecret, password); err != nil {
@@ -189,12 +199,31 @@ func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSn
 }
 
 func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResult, error) {
-	backupRunMu.Lock()
+	started := time.Now().UTC()
+	profile, _ := s.findProfile(profileID)
+	serverName := ""
+	if server, err := s.findServer(serverID); err == nil { serverName = server.Name }
+	result, err := s.runBackup(serverID, profileID)
+	status, message := "success", "Резервирование завершено"
+	if err != nil { status, message = "error", err.Error() }
+	progressMu.Lock()
+	bytesTransferred := backupProgress.Bytes
+	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
+	progressMu.Unlock()
+	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred)
+	return result, err
+}
+
+func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResult, error) {
+	if !backupRunMu.TryLock() { return model.BackupRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	backupCancelMu.Lock()
 	backupCancel = cancel
+	progressMu.Lock()
+	backupProgress = model.BackupProgress{ProfileID: profileID, Stage: "Подключение к серверу"}
+	progressMu.Unlock()
 	backupCancelMu.Unlock()
 	defer func() {
 		cancel()
@@ -207,7 +236,10 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil {
 		return model.BackupRunResult{}, err
 	}
-	server, err := s.findServer(serverID)
+	if profile.ServerID == "" || profile.ServerID != serverID {
+		return model.BackupRunResult{}, fmt.Errorf("select and save the profile source server before backup")
+	}
+	server, err := s.findServer(profile.ServerID)
 	if err != nil {
 		return model.BackupRunResult{}, err
 	}
@@ -293,8 +325,14 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
 	}
 	result.TotalItems = len(executableTasks)
+	progressMu.Lock()
+	backupProgress.Total = result.TotalItems + 1
+	progressMu.Unlock()
 
 	for _, task := range executableTasks {
+		progressMu.Lock()
+		backupProgress.Stage = backupTaskDisplayName(task) + " " + task.databaseName
+		progressMu.Unlock()
 		tags := []string{
 			"profile:" + profile.ID,
 			"server:" + server.ID,
@@ -309,7 +347,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 
 		snapshotHost := server.Name + "-" + shortServerID(server.ID)
 		snapshot, err := resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
-			return remote.StreamCommand(ctx, task.command, destination)
+			return remote.StreamCommand(ctx, task.command, progressWriter{destination})
 		})
 		if err != nil {
 			return result, fmt.Errorf("backup %q failed after %d of %d streams: %w",
@@ -329,6 +367,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		}
 		result.Items = append(result.Items, itemResult)
 		result.CompletedItems++
+		progressMu.Lock()
+		backupProgress.Completed = result.CompletedItems
+		progressMu.Unlock()
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:              task.item.ID,
 			Name:                backupTaskDisplayName(task),
@@ -351,6 +392,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil {
 		return result, fmt.Errorf("encode backup manifest: %w", err)
 	}
+	progressMu.Lock()
+	backupProgress.Stage = "Сохранение манифеста"
+	progressMu.Unlock()
 	manifestSnapshot, err := resticClient.BackupStream(
 		ctx,
 		"metadata/backup-manifest.json",
@@ -370,6 +414,26 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
 	}
 	result.ManifestSnapshotID = manifestSnapshot.ID
+	if profile.Retention.Enabled {
+		retentionStarted := time.Now().UTC()
+		retentionArgs, retentionErr := retentionArgs(profile.Retention)
+		if retentionErr == nil {
+			retentionCtx, retentionCancel := context.WithTimeout(ctx, 2*time.Hour)
+			_, retentionErr = resticClient.Forget(retentionCtx, retentionArgs...)
+			if retentionErr == nil { retentionErr = resticClient.Prune(retentionCtx) }
+			retentionCancel()
+		}
+		if retentionErr != nil {
+			result.RetentionWarning = "Резервная копия сохранена, но очистка старых снимков не выполнена: " + retentionErr.Error()
+			s.recordOperation("retention", profile, server.Name, "error", result.RetentionWarning, retentionStarted, 0)
+		} else {
+			s.recordOperation("retention", profile, server.Name, "success", "Политика хранения применена после успешного резервирования.", retentionStarted, 0)
+		}
+	}
+	progressMu.Lock()
+	backupProgress.Completed = backupProgress.Total
+	backupProgress.Stage = "Готово"
+	progressMu.Unlock()
 	return result, nil
 }
 
@@ -550,6 +614,22 @@ func (s *AppService) findProfile(profileID string) (model.Profile, error) {
 	}
 	for _, profile := range s.store.Snapshot().Profiles {
 		if profile.ID == profileID {
+			if len(profile.Items) == 0 {
+				profile.Items = legacyBackupItems(profile)
+				if len(profile.Items) == 0 {
+					for _, preset := range s.GetProfileOptions().Presets {
+						if preset.ID == profile.Preset {
+							profile.Items = preset.Items
+							break
+						}
+					}
+				}
+			}
+			for i := range profile.Items {
+				if profile.Items[i].ID == "" {
+					profile.Items[i].ID = uuid.NewSHA1(uuid.NameSpaceURL, []byte(fmt.Sprintf("%s:%d", profile.ID, i))).String()
+				}
+			}
 			return profile, nil
 		}
 	}
@@ -611,4 +691,19 @@ func containsTag(tags []string, value string) bool {
 		}
 	}
 	return false
+}
+
+type progressWriter struct { destination io.Writer }
+func (w progressWriter) Write(p []byte) (int, error) {
+	n, err := w.destination.Write(p)
+	progressMu.Lock()
+	backupProgress.Bytes += int64(n)
+	progressMu.Unlock()
+	return n, err
+}
+func (s *AppService) GetBackupProgress(profileID string) model.BackupProgress {
+	progressMu.Lock()
+	defer progressMu.Unlock()
+	if backupProgress.ProfileID != profileID { return model.BackupProgress{} }
+	return backupProgress
 }

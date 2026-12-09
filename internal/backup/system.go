@@ -21,7 +21,8 @@ type SystemStream struct {
 
 func BuildSystemComponentStreams(component string, excludes []string) ([]SystemStream, error) {
 	archive := func(name, filename, kind string, paths, patterns []string) (SystemStream, error) {
-		command, err := buildSystemTarCommand(paths, patterns, true)
+		commandPaths := append([]string{}, paths...)
+		command, err := buildSystemTarCommand(commandPaths, patterns, true)
 		if err != nil {
 			return SystemStream{}, err
 		}
@@ -345,4 +346,50 @@ func absolutePaths(paths []string) []string {
 
 func requireRoot(command string) string {
 	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; " + command
+}
+
+func BuildSystemComponentCheckCommand(component string) (string, error) {
+	streams, err := BuildSystemComponentStreams(component, nil)
+	if err != nil { return "", err }
+	paths := make([]string, 0)
+	for _, stream := range streams {
+		for _, raw := range strings.Split(stream.SourcePath, ",") {
+			value := strings.TrimSpace(raw)
+			if value == "" { continue }
+			if strings.ContainsAny(value, "\x00\r\n;|&$(){}") || strings.Contains(value, "/../") || value == ".." {
+				return "", fmt.Errorf("invalid built-in component path %q", value)
+			}
+			if !strings.HasPrefix(value, "/") { value = "/" + value }
+			paths = append(paths, value)
+		}
+	}
+	if len(paths) == 0 { return "", fmt.Errorf("system component %q has no paths", component) }
+	var command strings.Builder
+	command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then echo 'system component check requires root SSH access' >&2; exit 1; fi; found=0; for p in ")
+	command.WriteString(strings.Join(paths, " "))
+	command.WriteString("; do if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; found=1; fi; done; if [ \"$found\" -eq 0 ]; then printf 'missing\\n'; fi")
+	return command.String(), nil
+}
+
+func BuildSystemComponentSizeCommand(component string) (string, error) {
+	streams, err := BuildSystemComponentStreams(component, nil)
+	if err != nil { return "", err }
+	paths := make([]string, 0)
+	for _, stream := range streams {
+		for _, raw := range strings.Split(stream.SourcePath, ",") {
+			value := strings.TrimSpace(raw)
+			if value == "" { continue }
+			if strings.ContainsAny(value, "\x00\r\n;|&$(){}") || strings.Contains(value, "/../") || value == ".." {
+				return "", fmt.Errorf("invalid built-in component path %q", value)
+			}
+			if !strings.HasPrefix(value, "/") { value = "/" + value }
+			paths = append(paths, value)
+		}
+	}
+	if len(paths) == 0 { return "", fmt.Errorf("system component %q has no paths", component) }
+	var command strings.Builder
+	command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then exit 1; fi; total=0; for p in ")
+	command.WriteString(strings.Join(paths, " "))
+	command.WriteString("; do if [ -e \"$p\" ] || [ -L \"$p\" ]; then size=$(du -sb -- \"$p\" 2>/dev/null | awk '{print $1}'); total=$((total + size)); fi; done; printf '%s\\n' \"$total\"")
+	return command.String(), nil
 }

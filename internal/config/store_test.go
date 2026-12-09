@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,4 +85,34 @@ func TestStoreDeleteOperations(t *testing.T) {
 	if len(doc.Servers) != 0 || len(doc.Profiles) != 0 {
 		t.Fatalf("delete did not persist: %#v", doc)
 	}
+}
+
+func TestStoreCapsAndReturnsNewestOperationsFirst(t *testing.T) {
+	store, err := OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil { t.Fatal(err) }
+	seed := make([]model.OperationLog, 510)
+	for i := range seed {
+		seed[i] = model.OperationLog{ID: fmt.Sprint(i), Kind: "backup", StartedAt: time.Unix(int64(i), 0)}
+	}
+	if err := store.update(func(doc *Document) error { doc.Operations = seed; return nil }); err != nil { t.Fatal(err) }
+	if err := store.AppendOperation(model.OperationLog{ID:"510",Kind:"backup",StartedAt:time.Unix(510,0)}); err != nil { t.Fatal(err) }
+	operations := store.Operations(3)
+	if len(operations) != 3 || operations[0].ID != "510" || operations[2].ID != "508" {
+		t.Fatalf("unexpected operation order: %#v", operations)
+	}
+	if got := len(store.Snapshot().Operations); got != 500 { t.Fatalf("stored operation count = %d, want 500", got) }
+}
+
+func TestStoreUpdatesMergeAcrossInstances(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "config.json")
+	first, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	second, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	if err := first.AppendOperation(model.OperationLog{ID:"first",Kind:"backup"}); err != nil { t.Fatal(err) }
+	if err := second.AppendOperation(model.OperationLog{ID:"second",Kind:"restore"}); err != nil { t.Fatal(err) }
+	if err := first.Reload(); err != nil { t.Fatal(err) }
+	operations := first.Operations(10)
+	if len(operations) != 2 { t.Fatalf("operation count = %d, want 2",len(operations)) }
+	if operations[0].ID != "second" || operations[1].ID != "first" { t.Fatalf("operation order = %#v",operations) }
 }

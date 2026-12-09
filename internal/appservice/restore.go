@@ -22,7 +22,9 @@ const backupManifestFilename = "metadata/backup-manifest.json"
 
 var (
 	restoreCancelMu sync.Mutex
-	restoreCancel   context.CancelFunc
+	restoreCancel context.CancelFunc
+	restoreProgressMu sync.Mutex
+	restoreProgress model.RestoreProgress
 )
 
 func (s *AppService) GetBackupRunManifest(profileID, manifestSnapshotID string) (model.BackupManifest, error) {
@@ -44,12 +46,35 @@ func (s *AppService) GetBackupRunManifest(profileID, manifestSnapshotID string) 
 }
 
 func (s *AppService) RestoreBackupRun(serverID, profileID, manifestSnapshotID string) (model.RestoreRunResult, error) {
-	backupRunMu.Lock()
+	return s.RestoreBackupItems(serverID, profileID, manifestSnapshotID, nil, nil)
+}
+
+func (s *AppService) RestoreBackupItems(serverID, profileID, manifestSnapshotID string, itemIDs []string, overrides []model.RestoreOverride) (model.RestoreRunResult, error) {
+	started := time.Now().UTC()
+	profile, _ := s.findProfile(profileID)
+	serverName := ""
+	if server, err := s.findServer(serverID); err == nil { serverName = server.Name }
+	result, err := s.restoreBackupItems(serverID, profileID, manifestSnapshotID, itemIDs, overrides)
+	status, message := "success", "Восстановление завершено"
+	if err != nil { status, message = "error", err.Error() }
+	restoreProgressMu.Lock()
+	bytesTransferred := restoreProgress.Bytes
+	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
+	restoreProgressMu.Unlock()
+	s.recordOperation("restore", profile, serverName, status, message, started, bytesTransferred)
+	return result, err
+}
+
+func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID string, itemIDs []string, overrides []model.RestoreOverride) (model.RestoreRunResult, error) {
+	if !backupRunMu.TryLock() { return model.RestoreRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	restoreCancelMu.Lock()
 	restoreCancel = cancel
+	restoreProgressMu.Lock()
+	restoreProgress = model.RestoreProgress{ProfileID: profileID, Stage: "Подключение к целевому серверу"}
+	restoreProgressMu.Unlock()
 	restoreCancelMu.Unlock()
 	defer func() {
 		cancel()
@@ -117,11 +142,26 @@ func (s *AppService) RestoreBackupRun(serverID, profileID, manifestSnapshotID st
 		return result, fmt.Errorf("restore requires a root SSH connection; connected user UID is %s", serverInfo.UID)
 	}
 
+	selected := make(map[string]struct{}, len(itemIDs))
+	for _, id := range itemIDs { selected[id] = struct{}{} }
+	overrideByID := make(map[string]model.RestoreOverride, len(overrides))
+	for _, override := range overrides { overrideByID[override.ItemID] = override }
 	items := make([]model.BackupManifestItem, 0, len(manifest.Items))
 	for _, item := range manifest.Items {
+		if len(selected) > 0 { if _, ok := selected[item.ItemID]; !ok { continue } }
 		if item.Skipped {
 			result.SkippedItems = append(result.SkippedItems, item.Name+": "+item.SkipReason)
 			continue
+		}
+		if override, ok := overrideByID[item.ItemID]; ok {
+			if override.RestorePath != "" && item.Type == model.BackupItemFiles {
+				value, err := validateManifestAbsolutePath(override.RestorePath)
+				if err != nil { return result, fmt.Errorf("invalid restore path for %q: %w", item.Name, err) }
+				item.RestorePath = value
+			}
+			if override.RestoreDatabaseName != "" && item.Type == model.BackupItemDatabase {
+				item.RestoreDatabaseName = strings.TrimSpace(override.RestoreDatabaseName)
+			}
 		}
 		items = append(items, item)
 	}
@@ -132,14 +172,20 @@ func (s *AppService) RestoreBackupRun(serverID, profileID, manifestSnapshotID st
 		return result, fmt.Errorf("backup run contains no restorable items")
 	}
 	result.TotalItems = len(items)
+	restoreProgressMu.Lock()
+	restoreProgress.Total = result.TotalItems
+	restoreProgressMu.Unlock()
 
 	for _, item := range items {
+		restoreProgressMu.Lock()
+		restoreProgress.Stage = "Восстановление: " + item.Name
+		restoreProgressMu.Unlock()
 		command, err := backup.BuildRestoreCommand(item)
 		if err != nil {
 			return result, fmt.Errorf("prepare restore for %q: %w", item.Name, err)
 		}
 		err = remote.RunCommandWithInput(ctx, command, func(destination io.Writer) error {
-			return resticClient.DumpTo(ctx, item.SnapshotID, item.Filename, destination)
+			return resticClient.DumpTo(ctx, item.SnapshotID, item.Filename, restoreProgressWriter{destination})
 		})
 		if err != nil {
 			return result, fmt.Errorf("restore %q failed after %d of %d items: %w",
@@ -152,8 +198,14 @@ func (s *AppService) RestoreBackupRun(serverID, profileID, manifestSnapshotID st
 			SnapshotID: item.SnapshotID,
 		})
 		result.CompletedItems++
+		restoreProgressMu.Lock()
+		restoreProgress.Completed = result.CompletedItems
+		restoreProgressMu.Unlock()
 	}
 	result.CompletedAt = time.Now().UTC()
+	restoreProgressMu.Lock()
+	restoreProgress.Stage = "Готово"
+	restoreProgressMu.Unlock()
 	return result, nil
 }
 
@@ -359,4 +411,20 @@ func restorePriority(item model.BackupManifestItem) int {
 	default:
 		return 50
 	}
+}
+
+type restoreProgressWriter struct { destination io.Writer }
+func (w restoreProgressWriter) Write(p []byte) (int, error) {
+	n, err := w.destination.Write(p)
+	restoreProgressMu.Lock()
+	restoreProgress.Bytes += int64(n)
+	restoreProgressMu.Unlock()
+	return n, err
+}
+
+func (s *AppService) GetRestoreProgress(profileID string) model.RestoreProgress {
+	restoreProgressMu.Lock()
+	defer restoreProgressMu.Unlock()
+	if restoreProgress.ProfileID != profileID { return model.RestoreProgress{} }
+	return restoreProgress
 }
