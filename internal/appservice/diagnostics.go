@@ -13,7 +13,16 @@ import (
 	"github.com/bau59/vps-backup/internal/sshclient"
 )
 
-func (s *AppService) CheckProfile(profileID string) (model.PreflightReport, error) {
+func (s *AppService) CheckProfile(profileID string) (report model.PreflightReport, resultErr error) {
+	started := time.Now().UTC()
+	profileForLog, _ := s.findProfile(profileID)
+	serverName := ""
+	if server, err := s.findServer(profileForLog.ServerID); err == nil { serverName = server.Name }
+	defer func() {
+		status, message := "success", "Предварительная проверка завершена."
+		if resultErr != nil { status, message = "error", resultErr.Error() } else if report.Errors > 0 { status, message = "warning", fmt.Sprintf("Найдено ошибок: %d, предупреждений: %d", report.Errors, report.Warnings) }
+		s.recordOperation("preflight", profileForLog, serverName, status, message, started, 0)
+	}()
 	profile, err := s.findProfile(profileID)
 	if err != nil { return model.PreflightReport{}, err }
 	server, err := s.findServer(profile.ServerID)
