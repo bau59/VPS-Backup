@@ -99,3 +99,17 @@ func TestStoreCapsAndReturnsNewestOperationsFirst(t *testing.T) {
 	}
 	if got := len(store.Snapshot().Operations); got != 500 { t.Fatalf("stored operation count = %d, want 500", got) }
 }
+
+func TestStoreUpdatesMergeAcrossInstances(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "config.json")
+	first, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	second, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	if err := first.AppendOperation(model.OperationLog{ID:"first",Kind:"backup"}); err != nil { t.Fatal(err) }
+	if err := second.AppendOperation(model.OperationLog{ID:"second",Kind:"restore"}); err != nil { t.Fatal(err) }
+	if err := first.Reload(); err != nil { t.Fatal(err) }
+	operations := first.Operations(10)
+	if len(operations) != 2 { t.Fatalf("operation count = %d, want 2",len(operations)) }
+	if operations[0].ID != "second" || operations[1].ID != "first" { t.Fatalf("operation order = %#v",operations) }
+}
