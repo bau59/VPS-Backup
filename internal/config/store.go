@@ -120,6 +120,7 @@ func (s *Store) UpsertProfile(profile model.Profile) error {
 
 func (s *Store) DeleteProfile(id string) error {
 	return s.update(func(doc *Document) error {
+		delete(doc.PendingBackups, id)
 		for i := range doc.Profiles {
 			if doc.Profiles[i].ID == id {
 				doc.Profiles = append(doc.Profiles[:i], doc.Profiles[i+1:]...)
