@@ -8,6 +8,7 @@ import (
 )
 
 func (s *AppService) GetOperationLogs(limit int) []model.OperationLog {
+	_ = s.store.Reload()
 	all := s.store.Operations(500)
 	visible := make([]model.OperationLog, 0, len(all))
 	for _, operation := range all {
