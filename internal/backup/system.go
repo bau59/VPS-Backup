@@ -346,3 +346,25 @@ func absolutePaths(paths []string) []string {
 func requireRoot(command string) string {
 	return "if [ \"$(id -u)\" -ne 0 ]; then echo 'system component operation requires root SSH access' >&2; exit 1; fi; " + command
 }
+
+func BuildSystemComponentCheckCommand(component string) (string, error) {
+	streams, err := BuildSystemComponentStreams(component, nil)
+	if err != nil { return "", err }
+	paths := make([]string, 0)
+	for _, stream := range streams {
+		for _, raw := range strings.Split(stream.SourcePath, ",") {
+			value := strings.TrimSpace(raw)
+			if value == "" { continue }
+			if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\x00\r\n;|&$(){}") {
+				return "", fmt.Errorf("invalid built-in component path %q", value)
+			}
+			paths = append(paths, value)
+		}
+	}
+	if len(paths) == 0 { return "", fmt.Errorf("system component %q has no paths", component) }
+	var command strings.Builder
+	command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then echo 'system component check requires root SSH access' >&2; exit 1; fi; found=0; for p in ")
+	command.WriteString(strings.Join(paths, " "))
+	command.WriteString("; do if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; found=1; fi; done; if [ \"$found\" -eq 0 ]; then printf 'missing\\n'; fi")
+	return command.String(), nil
+}
