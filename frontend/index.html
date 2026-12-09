@@ -307,8 +307,9 @@
           <span>Расписание резервирования</span>
           <label class="restore-confirm"><input type="checkbox" x-model="profileForm.schedule.enabled"><span>Включить автоматический запуск этого профиля</span></label>
           <div class="form-grid" x-show="profileForm.schedule.enabled">
-            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option></select></label>
-            <label class="field"><span>Время</span><input type="time" x-model="profileForm.schedule.time" required></label>
+            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="interval">С интервалом</option></select></label>
+            <label class="field" x-show="profileForm.schedule.frequency!=='interval'"><span>Время</span><input type="time" x-model="profileForm.schedule.time" required></label>
+            <label class="field" x-show="profileForm.schedule.frequency==='interval'"><span>Интервал, минут</span><input type="number" min="15" max="10080" step="15" x-model.number="profileForm.schedule.intervalMinutes"></label>
             <label class="field" x-show="profileForm.schedule.frequency==='weekly'"><span>День недели</span><select x-model.number="profileForm.schedule.weekday"><option value="0">Воскресенье</option><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option></select></label>
             <label class="field" x-show="profileForm.schedule.frequency==='monthly'"><span>День месяца</span><input type="number" min="1" max="28" x-model.number="profileForm.schedule.dayOfMonth"></label>
             <label class="field"><span>Часовой пояс</span><input x-model.trim="profileForm.schedule.timezone" placeholder="Local или Europe/Berlin"></label>
