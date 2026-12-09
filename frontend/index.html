@@ -546,6 +546,43 @@
     </section>
   </div>
 
+  <!-- Profile maintenance -->
+  <div class="overlay" x-show="maintenanceModalOpen" x-transition.opacity>
+    <section class="modal modal-wide" role="dialog" aria-modal="true">
+      <div class="modal-head"><div><div class="eyebrow">PROFILE HEALTH</div><h2 x-text="'Проверка: ' + (maintenanceProfile?.name || '')"></h2></div><button class="icon-button" @click="maintenanceModalOpen=false">×</button></div>
+      <div class="repository-status" x-show="repositoryStats">
+        <div class="repository-status-head"><strong>Хранилище Restic</strong><span class="tag" x-text="repositoryStats?.snapshotCount + ' снимков'"></span></div>
+        <p x-text="'Размер данных: ' + formatBytes(repositoryStats?.totalSizeBytes || 0)"></p>
+        <p x-text="'Файлов в снимках: ' + (repositoryStats?.totalFileCount || 0)"></p>
+      </div>
+      <div class="repository-status">
+        <div class="repository-status-head"><strong>Предварительная проверка профиля</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
+        <div class="browser-state" x-show="!preflightReport && maintenanceBusy">Проверка сервера и источников…</div>
+        <div class="history-item-head" x-show="preflightReport"><span x-text="preflightReport?.passed + ' успешно'"></span><span x-text="preflightReport?.warnings + ' предупреждений'"></span><span x-text="preflightReport?.errors + ' ошибок'"></span></div>
+        <template x-for="check in (preflightReport?.checks || [])" :key="check.name">
+          <article class="restore-item"><div><strong x-text="check.name"></strong><small x-text="check.message"></small></div><span class="tag" :class="check.status==='ok' ? 'tag-ready' : (check.status==='warning' ? 'tag-muted' : 'tag-warning')" x-text="check.status"></span></article>
+        </template>
+      </div>
+      <div class="repository-status">
+        <div class="repository-status-head"><strong>Проверка целостности</strong></div>
+        <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset"><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
+        <button class="button button-secondary" @click="checkIntegrity()" :disabled="maintenanceBusy">Запустить restic check</button>
+      </div>
+      <div class="repository-status">
+        <div class="repository-status-head"><strong>Политика хранения</strong><button class="button button-secondary" @click="previewRetention()" :disabled="maintenanceBusy">Предпросмотр удаления</button></div>
+        <div x-show="retentionPreview">
+          <p x-text="'Будет удалено снимков: ' + (retentionPreview?.toRemove || []).length"></p>
+          <template x-for="snapshot in (retentionPreview?.toRemove || [])" :key="snapshot.id"><div class="restore-item"><strong x-text="formatDateTime(snapshot.time)"></strong><code x-text="snapshot.shortId"></code></div></template>
+          <p x-show="(retentionPreview?.toRemove || []).length===0">Снимки для удаления не найдены.</p>
+        </div>
+        <label class="restore-confirm"><input type="checkbox" x-model="retentionConfirmed"><span>Подтверждаю удаление перечисленных снимков и запуск prune.</span></label>
+        <button class="button button-warning" @click="applyRetention()" :disabled="maintenanceBusy || !retentionConfirmed">Применить политику и удалить старые снимки</button>
+      </div>
+      <p class="form-error" x-show="maintenanceError" x-text="maintenanceError"></p>
+      <div class="modal-actions"><button class="button button-muted" @click="maintenanceModalOpen=false">Закрыть</button></div>
+    </section>
+  </div>
+
   <!-- Delete confirmation -->
   <div class="overlay" x-show="deleteConfirmation" x-transition.opacity @keydown.escape.window="cancelDelete()">
     <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" @click.outside="cancelDelete()">
