@@ -237,6 +237,9 @@ func (s *AppService) runBackupRecorded(serverID, profileID string, fresh bool) (
 func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.BackupRunResult, error) {
 	if !backupRunMu.TryLock() { return model.BackupRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return model.BackupRunResult{}, lockErr }
+	defer unlockOperation()
 	if err := s.store.Reload(); err != nil { return model.BackupRunResult{}, err }
 
 	ctx, cancel := context.WithCancel(context.Background())
