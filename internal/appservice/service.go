@@ -380,6 +380,11 @@ func (s *AppService) DeleteServer(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("server ID is required")
 	}
+	for _, profile := range s.store.Snapshot().Profiles {
+		if profile.ServerID == id {
+			return fmt.Errorf("server is used by profile %q", profile.Name)
+		}
+	}
 	if err := s.store.DeleteServer(id); err != nil {
 		return err
 	}
@@ -445,6 +450,18 @@ func (s *AppService) ListRemoteDirectory(serverID, remotePath string) ([]model.R
 }
 
 func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
+	input.ServerID = strings.TrimSpace(input.ServerID)
+	if _, err := s.findServer(input.ServerID); err != nil {
+		return model.Profile{}, fmt.Errorf("select a source server: %w", err)
+	}
+	for _, existing := range s.store.Snapshot().Profiles {
+		if existing.ID == input.ID && existing.ServerID != "" && existing.ServerID != input.ServerID {
+			return model.Profile{}, fmt.Errorf("profile source server cannot be changed; create another profile")
+		}
+	}
+	if len(input.Items) == 0 {
+		return model.Profile{}, fmt.Errorf("add at least one backup item")
+	}
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" {
 		return model.Profile{}, fmt.Errorf("profile name is required")
