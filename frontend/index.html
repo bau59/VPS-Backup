@@ -486,6 +486,9 @@
         </label>
       </div>
 
+      <div class="backup-item-actions" x-show="restoreManifest && restoreServerId">
+        <button type="button" class="button button-secondary" @click="checkRestoreConflicts()" :disabled="restoreBusy">Проверить конфликты повторно</button>
+      </div>
       <div class="repository-status" x-show="restoreConflictReport">
         <div class="repository-status-head"><strong>Проверка целевого сервера</strong><span class="tag" x-text="restoreConflictReport?.conflicts + ' конфликтов · ' + restoreConflictReport?.warnings + ' предупреждений'"></span></div>
         <template x-for="(conflict, index) in (restoreConflictReport?.items || [])" :key="conflict.itemId + ':' + conflict.target + ':' + index">
