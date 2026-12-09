@@ -862,6 +862,10 @@ Alpine.data("app", () => ({
     return this.formatBytes(value) + "/с";
   },
 
+  formatTransferRate(value) {
+    return this.formatBytes(value) + "/с";
+  },
+
   formatBytes(value) {
     if (!value) return "0 B";
     const units = ["B", "KB", "MB", "GB", "TB"];
