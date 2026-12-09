@@ -134,19 +134,18 @@ func BuildDatabaseDumpCheckCommand(engine string) (string, error) {
 }
 
 func BuildMySQLGlobalsCommand() string {
-	query := "SELECT CONCAT(QUOTE(User), CHAR(9), QUOTE(Host)) FROM mysql.user " +
-		"WHERE User NOT IN ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint') " +
-		"ORDER BY User, Host"
+	query := "SELECT CONCAT(QUOTE(User), '@', QUOTE(Host)) FROM mysql.user " +
+		"WHERE User NOT IN ('root','mysql.sys','mysql.session','mysql.infoschema','mariadb.sys','debian-sys-maint') ORDER BY User, Host"
 	return "if command -v mariadb >/dev/null 2>&1; then client=mariadb; " +
 		"elif command -v mysql >/dev/null 2>&1; then client=mysql; " +
 		"else echo 'mysql or mariadb client is required' >&2; exit 127; fi; " +
-		"users=$(\"$client\" --batch --skip-column-names -e " + shellQuote(query) + ") || exit 1; " +
-		"while IFS=\"$(printf '\\t')\" read -r user host; do " +
-		"[ -n \"$user\" ] || continue; " +
-		"printf 'DROP USER IF EXISTS %s@%s;\\n' \"$user\" \"$host\"; " +
-		"create=$(\"$client\" --batch --skip-column-names -e \"SHOW CREATE USER $user@$host\") || exit 1; " +
+		"users=$(\"$client\" --batch --raw --skip-column-names -e " + shellQuote(query) + ") || exit 1; " +
+		"while IFS= read -r account; do " +
+		"[ -n \"$account\" ] || continue; " +
+		"create=$(\"$client\" --batch --raw --skip-column-names -e \"SHOW CREATE USER $account\") || exit 1; " +
+		"grants=$(\"$client\" --batch --raw --skip-column-names -e \"SHOW GRANTS FOR $account\") || exit 1; " +
+		"printf 'DROP USER IF EXISTS %s;\\n' \"$account\"; " +
 		"printf '%s\\n' \"$create\" | cut -f2- | sed 's/;*$/;/'; " +
-		"grants=$(\"$client\" --batch --skip-column-names -e \"SHOW GRANTS FOR $user@$host\") || exit 1; " +
 		"printf '%s\\n' \"$grants\" | sed 's/;*$/;/'; done <<EOF\n$users\nEOF"
 }
 
