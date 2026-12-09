@@ -106,6 +106,7 @@ type RemoteEntry struct {
 }
 
 type Profile struct {
+	ServerID string `json:"serverId"`
 	ID              string       `json:"id"`
 	Name            string       `json:"name"`
 	Description     string       `json:"description,omitempty"`
