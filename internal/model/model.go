@@ -255,3 +255,8 @@ type AppInfo struct {
 	OS      string `json:"os"`
 	Arch    string `json:"arch"`
 }
+
+type BackupDiscovery struct {
+ Items []BackupItem `json:"items"`
+ Warnings []string `json:"warnings"`
+}
