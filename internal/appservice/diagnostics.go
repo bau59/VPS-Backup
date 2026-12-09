@@ -186,6 +186,10 @@ func retentionArgs(policy model.RetentionPolicy) ([]string, error) {
 func (s *AppService) PreviewProfileRetention(profileID string) (model.RetentionPreview, error) {
 	if !backupRunMu.TryLock() { return model.RetentionPreview{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return model.RetentionPreview{}, lockErr }
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
 	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
@@ -209,6 +213,10 @@ func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPre
 	started := time.Now().UTC()
 	if !backupRunMu.TryLock() { return model.RetentionPreview{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return model.RetentionPreview{}, lockErr }
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
 	client, profile, err := s.repositoryClient(profileID)
 	if err != nil { return model.RetentionPreview{}, err }
 	if err := s.store.Reload(); err != nil { return model.RetentionPreview{}, err }
@@ -234,6 +242,10 @@ func (s *AppService) CheckProfileRepository(profileID, readDataSubset string) er
 	started := time.Now().UTC()
 	if !backupRunMu.TryLock() { return fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return  lockErr }
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil { return  err }
 	client, profile, err := s.repositoryClient(profileID)
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
