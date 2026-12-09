@@ -137,11 +137,23 @@ type ForgetSummary struct {
 func (c *Client) CheckReadDataSubset(ctx context.Context, subset string) error {
 	subset = strings.TrimSpace(subset)
 	if subset == "" { subset = "5%" }
-	if subset != "all" {
-		if !strings.HasSuffix(subset, "%") { return fmt.Errorf("read data subset must use percentage notation, for example 5%%") }
+	if subset == "all" {
+		_, err := c.run(ctx, "check", "--read-data")
+		return err
+	}
+	if strings.Contains(subset, "/") {
+		parts := strings.Split(subset, "/")
+		if len(parts) != 2 { return fmt.Errorf("read data subset must use n/t notation") }
+		n, errN := strconv.Atoi(parts[0])
+		total, errTotal := strconv.Atoi(parts[1])
+		if errN != nil || errTotal != nil || n < 1 || total < 1 || n > total || total > 256 {
+			return fmt.Errorf("read data subset n/t values must be positive, n <= t, and t <= 256")
+		}
+	} else {
+		if !strings.HasSuffix(subset, "%") { return fmt.Errorf("read data subset must be all, n/t, or a percentage such as 5%%") }
 		value := strings.TrimSuffix(subset, "%")
-		n, err := strconv.Atoi(value)
-		if err != nil || n < 1 || n > 100 { return fmt.Errorf("read data subset percentage must be between 1%% and 100%%") }
+		percentage, err := strconv.ParseFloat(value, 64)
+		if err != nil || percentage <= 0 || percentage > 100 { return fmt.Errorf("read data subset percentage must be greater than 0 and at most 100") }
 	}
 	_, err := c.run(ctx, "check", "--read-data-subset", subset)
 	return err
