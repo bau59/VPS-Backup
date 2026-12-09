@@ -153,7 +153,6 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		t.Fatalf("MySQL globals command contains escaped literal quotes: %s", command)
 	}
 }
-
 func TestBuildSourceCheckCommand(t *testing.T) {
 	command, err := BuildSourceCheckCommand("/srv/my app")
 	if err != nil { t.Fatal(err) }
