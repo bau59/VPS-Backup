@@ -408,6 +408,22 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
 	}
 	result.ManifestSnapshotID = manifestSnapshot.ID
+	if profile.Retention.Enabled {
+		retentionStarted := time.Now().UTC()
+		retentionArgs, retentionErr := retentionArgs(profile.Retention)
+		if retentionErr == nil {
+			retentionCtx, retentionCancel := context.WithTimeout(ctx, 2*time.Hour)
+			_, retentionErr = resticClient.Forget(retentionCtx, retentionArgs...)
+			if retentionErr == nil { retentionErr = resticClient.Prune(retentionCtx) }
+			retentionCancel()
+		}
+		if retentionErr != nil {
+			result.RetentionWarning = "Резервная копия сохранена, но очистка старых снимков не выполнена: " + retentionErr.Error()
+			s.recordOperation("retention", profile, server.Name, "error", result.RetentionWarning, retentionStarted, 0)
+		} else {
+			s.recordOperation("retention", profile, server.Name, "success", "Политика хранения применена после успешного резервирования.", retentionStarted, 0)
+		}
+	}
 	progressMu.Lock()
 	backupProgress.Completed = backupProgress.Total
 	backupProgress.Stage = "Готово"
