@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/bau59/vps-backup/internal/model"
 )
@@ -132,15 +133,56 @@ func (s *Store) update(fn func(*Document) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	next := clone(s.document)
-	if err := fn(&next); err != nil {
-		return err
-	}
-	if err := s.write(next); err != nil {
-		return err
-	}
+	unlock, err := s.acquireFileLock()
+	if err != nil { return err }
+	defer unlock()
+
+	latest, err := s.readDocument()
+	if err != nil { return err }
+	next := clone(latest)
+	if err := fn(&next); err != nil { return err }
+	if err := s.write(next); err != nil { return err }
 	s.document = next
 	return nil
+}
+
+func (s *Store) Reload() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	latest, err := s.readDocument()
+	if err != nil { return err }
+	s.document = latest
+	return nil
+}
+
+func (s *Store) readDocument() (Document, error) {
+	data, err := os.ReadFile(s.filename)
+	if err != nil { return Document{}, fmt.Errorf("read configuration: %w", err) }
+	var doc Document
+	if err := json.Unmarshal(data, &doc); err != nil { return Document{}, fmt.Errorf("decode configuration %s: %w", s.filename, err) }
+	if doc.Servers == nil { doc.Servers = []model.Server{} }
+	if doc.Profiles == nil { doc.Profiles = []model.Profile{} }
+	if doc.Operations == nil { doc.Operations = []model.OperationLog{} }
+	return doc, nil
+}
+
+func (s *Store) acquireFileLock() (func(), error) {
+	lockPath := s.filename + ".lock"
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err == nil {
+			_ = file.Close()
+			return func() { _ = os.Remove(lockPath) }, nil
+		}
+		if !os.IsExist(err) { return nil, fmt.Errorf("acquire configuration lock: %w", err) }
+		if info, statErr := os.Stat(lockPath); statErr == nil && time.Since(info.ModTime()) > 5*time.Minute {
+			_ = os.Remove(lockPath)
+			continue
+		}
+		if time.Now().After(deadline) { return nil, fmt.Errorf("timed out waiting for configuration lock") }
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func (s *Store) write(doc Document) error {
