@@ -490,3 +490,20 @@ func TestPrepareBackupTasksBuildsSystemComponentStreams(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileServerBinding(t *testing.T) {
+	store, err := config.OpenAt(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil { t.Fatal(err) }
+	s := &AppService{store: store, vault: securestore.New()}
+	for _, id := range []string{"a", "b"} {
+		if err := store.UpsertServer(model.Server{ID:id}); err != nil { t.Fatal(err) }
+	}
+	p := model.Profile{Name:"files", StoragePath:t.TempDir(), Items: []model.BackupItem{{Type:model.BackupItemFiles, SourcePath:"/srv"}}}
+	if _, err := s.SaveProfile(p); err == nil { t.Fatal("missing server accepted") }
+	p.ServerID = "a"
+	p, err = s.SaveProfile(p)
+	if err != nil { t.Fatal(err) }
+	p.ServerID = "b"
+	if _, err := s.SaveProfile(p); err == nil { t.Fatal("server reassignment accepted") }
+	if err := s.DeleteServer("a"); err == nil { t.Fatal("deleted server referenced by profile") }
+}
