@@ -32,3 +32,15 @@ func TestScheduleDueAt(t *testing.T) {
 		})
 	}
 }
+
+func TestWeekdaySchedulePresets(t *testing.T) {
+	for day := 7; day <= 13; day++ {
+		now := time.Date(2026,12,day,3,0,0,0,time.UTC)
+		for _, frequency := range []string{"weekdays","three-times-weekly"} {
+			_, got := scheduleDueAt(model.BackupSchedule{Enabled:true,Frequency:frequency,Time:"02:00",Timezone:"UTC"},now)
+			want := day <= 11
+			if frequency == "three-times-weekly" { want = day == 7 || day == 9 || day == 11 }
+			if got != want { t.Fatalf("%s day %d: got %v want %v",frequency,day,got,want) }
+		}
+	}
+}
