@@ -145,3 +145,12 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildSourceCheckCommand(t *testing.T) {
+	command, err := BuildSourceCheckCommand("/srv/my app")
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(command, " -e '/srv/my app' ") || !strings.Contains(command, " -r '/srv/my app' ") {
+		t.Fatalf("unexpected source check command: %s", command)
+	}
+	if _, err := BuildSourceCheckCommand("relative/path"); err == nil { t.Fatal("expected relative path rejection") }
+}
