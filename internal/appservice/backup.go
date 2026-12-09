@@ -24,6 +24,8 @@ var (
 	backupRunMu sync.Mutex
 	backupCancelMu sync.Mutex
 	backupCancel context.CancelFunc
+	progressMu sync.Mutex
+	backupProgress model.BackupProgress
 )
 
 type backupTask struct {
@@ -198,6 +200,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	ctx, cancel := context.WithCancel(context.Background())
 	backupCancelMu.Lock()
 	backupCancel = cancel
+	progressMu.Lock()
+	backupProgress = model.BackupProgress{ProfileID: profileID, Stage: "Подключение к серверу"}
+	progressMu.Unlock()
 	backupCancelMu.Unlock()
 	defer func() {
 		cancel()
@@ -299,8 +304,14 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
 	}
 	result.TotalItems = len(executableTasks)
+	progressMu.Lock()
+	backupProgress.Total = result.TotalItems + 1
+	progressMu.Unlock()
 
 	for _, task := range executableTasks {
+		progressMu.Lock()
+		backupProgress.Stage = backupTaskDisplayName(task) + " " + task.databaseName
+		progressMu.Unlock()
 		tags := []string{
 			"profile:" + profile.ID,
 			"server:" + server.ID,
@@ -315,7 +326,7 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 
 		snapshotHost := server.Name + "-" + shortServerID(server.ID)
 		snapshot, err := resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
-			return remote.StreamCommand(ctx, task.command, destination)
+			return remote.StreamCommand(ctx, task.command, progressWriter{destination})
 		})
 		if err != nil {
 			return result, fmt.Errorf("backup %q failed after %d of %d streams: %w",
@@ -335,6 +346,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		}
 		result.Items = append(result.Items, itemResult)
 		result.CompletedItems++
+		progressMu.Lock()
+		backupProgress.Completed = result.CompletedItems
+		progressMu.Unlock()
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:              task.item.ID,
 			Name:                backupTaskDisplayName(task),
@@ -357,6 +371,9 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil {
 		return result, fmt.Errorf("encode backup manifest: %w", err)
 	}
+	progressMu.Lock()
+	backupProgress.Stage = "Сохранение манифеста"
+	progressMu.Unlock()
 	manifestSnapshot, err := resticClient.BackupStream(
 		ctx,
 		"metadata/backup-manifest.json",
@@ -376,6 +393,10 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
 	}
 	result.ManifestSnapshotID = manifestSnapshot.ID
+	progressMu.Lock()
+	backupProgress.Completed = backupProgress.Total
+	backupProgress.Stage = "Готово"
+	progressMu.Unlock()
 	return result, nil
 }
 
@@ -633,4 +654,19 @@ func containsTag(tags []string, value string) bool {
 		}
 	}
 	return false
+}
+
+type progressWriter struct { destination io.Writer }
+func (w progressWriter) Write(p []byte) (int, error) {
+	n, err := w.destination.Write(p)
+	progressMu.Lock()
+	backupProgress.Bytes += int64(n)
+	progressMu.Unlock()
+	return n, err
+}
+func (s *AppService) GetBackupProgress(profileID string) model.BackupProgress {
+	progressMu.Lock()
+	defer progressMu.Unlock()
+	if backupProgress.ProfileID != profileID { return model.BackupProgress{} }
+	return backupProgress
 }
