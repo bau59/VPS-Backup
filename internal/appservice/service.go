@@ -458,6 +458,25 @@ func (s *AppService) ListRemoteDirectory(serverID, remotePath string) ([]model.R
 
 func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	input.ServerID = strings.TrimSpace(input.ServerID)
+	if input.Retention.Enabled {
+		if _, err := retentionArgs(input.Retention); err != nil { return model.Profile{}, fmt.Errorf("invalid retention policy: %w", err) }
+	}
+	if input.Schedule.Enabled {
+		if _, err := time.Parse("15:04", input.Schedule.Time); err != nil { return model.Profile{}, fmt.Errorf("schedule time must use HH:MM format") }
+		switch input.Schedule.Frequency {
+		case "daily":
+		case "weekly":
+			if input.Schedule.Weekday < 0 || input.Schedule.Weekday > 6 { return model.Profile{}, fmt.Errorf("schedule weekday must be between 0 and 6") }
+		case "monthly":
+			if input.Schedule.DayOfMonth < 1 || input.Schedule.DayOfMonth > 28 { return model.Profile{}, fmt.Errorf("schedule day must be between 1 and 28") }
+		default:
+			return model.Profile{}, fmt.Errorf("unsupported schedule frequency %q", input.Schedule.Frequency)
+		}
+		if input.Schedule.Timezone == "" { input.Schedule.Timezone = "Local" }
+		if input.Schedule.Timezone != "Local" {
+			if _, err := time.LoadLocation(input.Schedule.Timezone); err != nil { return model.Profile{}, fmt.Errorf("invalid schedule timezone: %w", err) }
+		}
+	}
 	if _, err := s.findServer(input.ServerID); err != nil {
 		return model.Profile{}, fmt.Errorf("select a source server: %w", err)
 	}
