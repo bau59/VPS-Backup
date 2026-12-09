@@ -21,6 +21,9 @@
     <button class="nav-item" :class="{active:view==='profiles'}" @click="view='profiles'">
       <span class="nav-icon">▱</span> Профили <span class="nav-count" x-text="profiles.length"></span>
     </button>
+    <button class="nav-item" :class="{active:view==='operations'}" @click="view='operations'; loadOperations()">
+      <span class="nav-icon">≡</span> Операции
+    </button>
     <div class="sidebar-bottom">
       <span class="status-dot"></span> Локальная конфигурация
       <small>VPS Backup <span x-text="appInfo.version || '0.2.0'"></span></small>
@@ -31,7 +34,7 @@
     <header class="topbar">
       <div>
         <div class="eyebrow">УПРАВЛЕНИЕ РЕЗЕРВНЫМИ КОПИЯМИ</div>
-        <h1 x-text="view==='servers' ? 'Серверы' : 'Профили резервирования'"></h1>
+        <h1 x-text="view==='servers' ? 'Серверы' : (view==='profiles' ? 'Профили резервирования' : 'Журнал операций')"></h1>
       </div>
       <div class="top-actions">
         <button class="button button-muted" @click="refresh()" :disabled="loading">Обновить</button>
@@ -75,7 +78,8 @@
       </section>
 
       <section x-show="view==='profiles'">
-        <div class="section-title"><div><h2>Профили резервирования</h2><p>Наборы данных и путей, применимые к любому серверу</p></div><span x-text="profiles.length + ' профилей'"></span></div>
+        <div class="repository-status scheduler-panel"><div class="repository-status-head"><strong>Фоновое расписание</strong><span class="tag" x-text="schedulerInstalled ? 'Исполнитель установлен' : 'Исполнитель не установлен'"></span></div><p>Резервирование по расписанию продолжает работать при закрытом окне программы.</p><button class="button button-secondary" @click="toggleScheduler()" x-text="schedulerInstalled ? 'Отключить автозапуск' : 'Установить фоновый исполнитель'"></button><p class="form-error" x-show="maintenanceError" x-text="maintenanceError"></p></div>
+        <div class="section-title"><div><h2>Профили резервирования</h2><p>Каждый профиль закреплён за одним сервером</p></div><span x-text="profiles.length + ' профилей'"></span></div>
         <div class="empty" x-show="profiles.length===0 && !loading">
           <div class="empty-mark">▱</div><h3>Профили ещё не созданы</h3>
           <p>Создайте профиль и добавьте каталоги вручную или через SFTP-браузер.</p>
@@ -108,9 +112,24 @@
                 <div>
                   <button class="button button-primary" @click="openBackup(profile)">Резервировать</button>
                   <button class="button button-secondary" @click="openBackupHistory(profile)">История</button>
+                  <button class="button button-secondary" @click="openMaintenance(profile)">Проверка и хранение</button>
                   <button class="button button-muted" @click="editProfile(profile)">Изменить</button>
                 </div>
               </div>
+            </article>
+          </template>
+        </div>
+      </section>
+      <section x-show="view==='operations'">
+        <div class="section-title"><div><h2>История операций</h2><p>Резервирование, восстановление, обслуживание и запуски по расписанию</p></div><button class="button button-secondary" @click="loadOperations()">Обновить журнал</button></div>
+        <div class="empty" x-show="operations.length===0"><div class="empty-mark">≡</div><h3>Операций пока нет</h3><p>Здесь появятся результаты резервирования, восстановления и проверок.</p></div>
+        <div class="history-list" x-show="operations.length>0">
+          <template x-for="operation in operations" :key="operation.id">
+            <article class="history-item">
+              <div class="history-item-head"><strong x-text="operation.kind"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operation.status"></span></div>
+              <small x-text="(operation.profileName || 'Без профиля') + (operation.serverName ? ' · ' + operation.serverName : '') + ' · ' + formatDateTime(operation.startedAt)"></small>
+              <p x-text="operation.message"></p>
+              <small x-text="'Длительность: ' + (operation.durationMillis || 0) + ' мс' + (operation.bytes ? ' · Передано: ' + formatBytes(operation.bytes) : '')"></small>
             </article>
           </template>
         </div>
