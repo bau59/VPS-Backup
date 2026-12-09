@@ -402,6 +402,12 @@
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
       </details>
 
+      <div class="repository-status" x-show="!backupBusy && backupCheckpoint?.runId">
+        <strong>Есть незавершённое резервирование</strong>
+        <span x-text="'Сохранено задач: ' + Object.keys(backupCheckpoint?.snapshots || {}).length"></span>
+        <span>При продолжении уже сохранённые снимки будут переиспользованы. Данные могут относиться к разному времени.</span>
+        <label class="restore-confirm"><input type="checkbox" x-model="backupFresh"><span>Начать заново вместо продолжения</span></label>
+      </div>
       <div class="backup-progress-card" x-show="backupBusy">
         <div class="backup-progress-heading">
           <strong x-text="backupProgress?.stage || 'Подготовка хранилища и подключения…'"></strong>
@@ -438,7 +444,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="backupModalOpen=false" :disabled="backupBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelBackup()" x-show="backupBusy">Остановить</button>
-        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && (!backupPassword || backupRepositoryStatus.busy))" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
+        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && (!backupPassword || backupRepositoryStatus.busy))" x-text="backupBusy ? 'Выполняется…' : (backupCheckpoint?.runId && !backupFresh ? 'Продолжить резервирование' : 'Запустить резервирование')"></button>
       </div>
     </section>
   </div>
