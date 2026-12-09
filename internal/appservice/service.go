@@ -1,6 +1,8 @@
 package appservice
 
 import (
+	"context"
+	"github.com/bau59/vps-backup/internal/backup"
 	"errors"
 	"fmt"
 	"os"
@@ -53,8 +55,13 @@ func (s *AppService) GetProfiles() ([]model.Profile, error) {
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
-		if profiles[i].Items == nil {
+		if len(profiles[i].Items) == 0 {
 			profiles[i].Items = legacyBackupItems(profiles[i])
+			if len(profiles[i].Items) == 0 {
+				for _, preset := range s.GetProfileOptions().Presets {
+					if preset.ID == profiles[i].Preset { profiles[i].Items = preset.Items; break }
+				}
+			}
 		}
 		if profiles[i].Items == nil {
 			profiles[i].Items = []model.BackupItem{}
@@ -893,4 +900,56 @@ func validateServerInput(input model.ServerInput, requireFingerprint bool) error
 		return fmt.Errorf("verify and trust the SSH host key before saving this server")
 	}
 	return nil
+}
+
+func (s *AppService) DiscoverBackupItems(serverID string) (model.BackupDiscovery, error) {
+	result := model.BackupDiscovery{Items: []model.BackupItem{}, Warnings: []string{}}
+	server, err := s.findServer(serverID)
+	if err != nil { return result, err }
+	cfg, err := s.sshConfig(model.ServerInput{ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username, AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath, HostKeyFingerprint: server.HostKeyFingerprint})
+	if err != nil { return result, err }
+	remote, _, err := sshclient.Dial(cfg)
+	if err != nil { return result, err }
+	defer remote.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	for _, engine := range []string{model.DatabaseEngineMySQL, model.DatabaseEnginePostgreSQL} {
+		command, err := backup.BuildDatabaseListCommand(engine)
+		if err != nil { return result, err }
+		output, err := remote.RunCommand(ctx, command)
+		if err != nil { result.Warnings = append(result.Warnings, engine+": "+err.Error()); continue }
+		names, available := backup.ParseDatabaseList(output)
+		if !available { continue }
+		for _, name := range names {
+			result.Items = append(result.Items, model.BackupItem{Type: model.BackupItemDatabase, Name: name, DatabaseEngine: engine, DatabaseName: name, RestoreDatabaseName: name})
+		}
+	}
+	uid, err := remote.RunCommand(ctx, "id -u")
+	if err != nil { return result, err }
+	if strings.TrimSpace(uid) != "0" {
+		result.Warnings = append(result.Warnings, "System components require root SSH access")
+		return result, nil
+	}
+	for _, preset := range s.GetProfileOptions().Presets {
+		if preset.ID != model.ProfilePresetFullVPS && preset.ID != model.ProfilePresetOpenGoPanel { continue }
+		for _, item := range preset.Items {
+			if item.Type != model.BackupItemSystem { continue }
+			duplicate := false
+			for _, existing := range result.Items { if existing.SystemComponent == item.SystemComponent { duplicate = true; break } }
+			if duplicate { continue }
+			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil)
+			if err != nil { return result, err }
+			paths := []string{}
+			for _, stream := range streams { paths = append(paths, stream.SourcePath) }
+			// Paths are fixed collector definitions, never user-supplied shell fragments.
+			command := "for p in "+strings.Join(strings.Fields(strings.Join(paths, " ")), " ")+"; do p=${p%,}; if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done"
+			if item.SystemComponent == model.SystemComponentOpenGoPanel { command = streams[0].PresenceCommand }
+			output, err := remote.RunCommand(ctx, command)
+			if err != nil { result.Warnings = append(result.Warnings, item.Name+": "+err.Error()); continue }
+			if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" { continue }
+			item.SourcePath = strings.Join(paths, "; ")
+			result.Items = append(result.Items, item)
+		}
+	}
+	return result, nil
 }
