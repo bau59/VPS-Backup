@@ -352,3 +352,19 @@ type RestoreOverride struct {
 	RestorePath string `json:"restorePath,omitempty"`
 	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
 }
+
+type RestoreConflict struct {
+	ItemID string `json:"itemId"`
+	Name string `json:"name"`
+	Target string `json:"target"`
+	Status string `json:"status"`
+	Message string `json:"message"`
+}
+
+type RestoreConflictReport struct {
+	ServerName string `json:"serverName"`
+	CheckedAt time.Time `json:"checkedAt"`
+	Items []RestoreConflict `json:"items"`
+	Conflicts int `json:"conflicts"`
+	Warnings int `json:"warnings"`
+}
