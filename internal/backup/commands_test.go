@@ -154,3 +154,16 @@ func TestBuildSourceCheckCommand(t *testing.T) {
 	}
 	if _, err := BuildSourceCheckCommand("relative/path"); err == nil { t.Fatal("expected relative path rejection") }
 }
+
+func TestBuildSourceAndDatabaseSizeCommands(t *testing.T) {
+	source, err := BuildSourceSizeCommand("/srv/my app")
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(source, "du -sb -- '/srv/my app'") { t.Fatalf("unexpected source size command: %s", source) }
+	mysql, err := BuildDatabaseSizeCommand(model.DatabaseEngineMySQL, "prod'db")
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(mysql, "information_schema.tables") || !strings.Contains(mysql, "prod''db") { t.Fatalf("unsafe or incomplete MySQL size command: %s", mysql) }
+	postgres, err := BuildDatabaseSizeCommand(model.DatabaseEnginePostgreSQL, "*")
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(postgres, "pg_database_size(datname)") { t.Fatalf("unexpected PostgreSQL size command: %s", postgres) }
+	if _, err := BuildDatabaseDumpCheckCommand("unknown"); err == nil { t.Fatal("expected unsupported database engine error") }
+}
