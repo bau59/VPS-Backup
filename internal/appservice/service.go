@@ -906,49 +906,75 @@ func (s *AppService) DiscoverBackupItems(serverID string) (model.BackupDiscovery
 	result := model.BackupDiscovery{Items: []model.BackupItem{}, Warnings: []string{}}
 	server, err := s.findServer(serverID)
 	if err != nil { return result, err }
-	cfg, err := s.sshConfig(model.ServerInput{ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username, AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath, HostKeyFingerprint: server.HostKeyFingerprint})
+	cfg, err := s.sshConfig(model.ServerInput{
+		ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username,
+		AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	})
 	if err != nil { return result, err }
 	remote, _, err := sshclient.Dial(cfg)
 	if err != nil { return result, err }
 	defer remote.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	for _, engine := range []string{model.DatabaseEngineMySQL, model.DatabaseEnginePostgreSQL} {
-		command, err := backup.BuildDatabaseListCommand(engine)
-		if err != nil { return result, err }
-		output, err := remote.RunCommand(ctx, command)
-		if err != nil { result.Warnings = append(result.Warnings, engine+": "+err.Error()); continue }
-		names, available := backup.ParseDatabaseList(output)
-		if !available { continue }
-		for _, name := range names {
-			result.Items = append(result.Items, model.BackupItem{Type: model.BackupItemDatabase, Name: name, DatabaseEngine: engine, DatabaseName: name, RestoreDatabaseName: name})
+
+	mysqlEngineOutput, mysqlEngineErr := remote.RunCommand(ctx,
+		"if command -v mariadb >/dev/null 2>&1; then printf 'mariadb\\n'; " +
+			"elif command -v mysql >/dev/null 2>&1; then if mysql --version 2>&1 | grep -qi mariadb; then printf 'mariadb\\n'; else printf 'mysql\\n'; fi; fi")
+	if mysqlEngineErr != nil {
+		result.Warnings = append(result.Warnings, "MySQL/MariaDB: "+mysqlEngineErr.Error())
+	} else if engine := strings.TrimSpace(mysqlEngineOutput); engine == model.DatabaseEngineMySQL || engine == model.DatabaseEngineMariaDB {
+		command, buildErr := backup.BuildDatabaseListCommand(engine)
+		if buildErr != nil { return result, buildErr }
+		output, runErr := remote.RunCommand(ctx, command)
+		if runErr != nil { result.Warnings = append(result.Warnings, engine+": "+runErr.Error()) } else if names, available := backup.ParseDatabaseList(output); available {
+			for _, name := range names {
+				result.Items = append(result.Items, model.BackupItem{
+					Type: model.BackupItemDatabase, Name: name, DatabaseEngine: engine,
+					DatabaseName: name, RestoreDatabaseName: name,
+				})
+			}
 		}
 	}
+
+	pgCommand, err := backup.BuildDatabaseListCommand(model.DatabaseEnginePostgreSQL)
+	if err != nil { return result, err }
+	pgOutput, pgErr := remote.RunCommand(ctx, pgCommand)
+	if pgErr != nil {
+		result.Warnings = append(result.Warnings, "PostgreSQL: "+pgErr.Error())
+	} else if names, available := backup.ParseDatabaseList(pgOutput); available {
+		for _, name := range names {
+			result.Items = append(result.Items, model.BackupItem{
+				Type: model.BackupItemDatabase, Name: name, DatabaseEngine: model.DatabaseEnginePostgreSQL,
+				DatabaseName: name, RestoreDatabaseName: name,
+			})
+		}
+	}
+
 	uid, err := remote.RunCommand(ctx, "id -u")
 	if err != nil { return result, err }
 	if strings.TrimSpace(uid) != "0" {
-		result.Warnings = append(result.Warnings, "System components require root SSH access")
+		result.Warnings = append(result.Warnings, "Для обнаружения системных компонентов требуется SSH-подключение root.")
 		return result, nil
 	}
+
+	seenComponents := make(map[string]struct{})
 	for _, preset := range s.GetProfileOptions().Presets {
 		if preset.ID != model.ProfilePresetFullVPS && preset.ID != model.ProfilePresetOpenGoPanel { continue }
 		for _, item := range preset.Items {
 			if item.Type != model.BackupItemSystem { continue }
-			duplicate := false
-			for _, existing := range result.Items { if existing.SystemComponent == item.SystemComponent { duplicate = true; break } }
-			if duplicate { continue }
-			streams, err := backup.BuildSystemComponentStreams(item.SystemComponent, nil)
-			if err != nil { return result, err }
-			paths := []string{}
-			for _, stream := range streams { paths = append(paths, stream.SourcePath) }
-			// Paths are fixed collector definitions, never user-supplied shell fragments.
-			command := "for p in "+strings.ReplaceAll(strings.Join(paths, " "), ",", "")+"; do p=${p%,}; if [ -e \"$p\" ] || [ -L \"$p\" ]; then printf '%s\\n' \"$p\"; fi; done"
-			if item.SystemComponent == model.SystemComponentOpenGoPanel { command = streams[0].PresenceCommand }
-			output, err := remote.RunCommand(ctx, command)
-			if err != nil { result.Warnings = append(result.Warnings, item.Name+": "+err.Error()); continue }
-			if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" { continue }
-			item.SourcePath = strings.ReplaceAll(strings.TrimSpace(output), "\n", ", ")
-			if item.SystemComponent == model.SystemComponentOpenGoPanel { item.SourcePath = strings.Join(paths, "; ") }
+			if _, exists := seenComponents[item.SystemComponent]; exists { continue }
+			seenComponents[item.SystemComponent] = struct{}{}
+			command, buildErr := backup.BuildSystemComponentCheckCommand(item.SystemComponent)
+			if buildErr != nil { return result, buildErr }
+			output, runErr := remote.RunCommand(ctx, command)
+			if runErr != nil {
+				result.Warnings = append(result.Warnings, item.Name+": "+runErr.Error())
+				continue
+			}
+			output = strings.TrimSpace(output)
+			if output == "" || output == "missing" { continue }
+			item.SourcePath = strings.ReplaceAll(output, "\\n", ", ")
 			result.Items = append(result.Items, item)
 		}
 	}
