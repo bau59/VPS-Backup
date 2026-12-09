@@ -370,10 +370,11 @@
         <p x-show="backupRepositoryStatus?.resticVersion" x-text="'Restic: ' + backupRepositoryStatus?.resticVersion"></p>
         <p x-show="backupRepositoryStatus?.unlocked" x-text="'Снимков в репозитории: ' + backupRepositoryStatus?.snapshotCount"></p>
         <p x-show="!backupRepositoryStatus?.initialized">При первом запуске здесь будет создан зашифрованный Restic-репозиторий. Папка должна быть пустой. Выберите пароль и сохраните его в менеджере паролей.</p>
-        <p x-show="backupRepositoryStatus?.initialized && !backupRepositoryStatus?.unlocked">Репозиторий уже существует. Введите его пароль для разблокировки.</p>
+        <p x-show="backupRepositoryStatus?.busy" x-text="backupRepositoryStatus?.message"></p>
+        <p x-show="backupRepositoryStatus?.initialized && !backupRepositoryStatus?.unlocked && !backupRepositoryStatus?.busy">Репозиторий уже существует. Введите его пароль для разблокировки.</p>
       </div>
 
-      <label class="field field-full" x-show="!backupRepositoryStatus?.unlocked">
+      <label class="field field-full" x-show="!backupRepositoryStatus?.unlocked && !backupRepositoryStatus?.busy">
         <span>Пароль Restic <small>не менее 12 символов; сохраняется в системном хранилище паролей</small></span>
         <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
       </label>
@@ -411,7 +412,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="backupModalOpen=false" :disabled="backupBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelBackup()" x-show="backupBusy">Остановить</button>
-        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && !backupPassword)" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
+        <button type="button" class="button button-primary" @click="runBackup()" :disabled="backupBusy || !backupForm.serverId || !backupRepositoryStatus || (!backupRepositoryStatus.unlocked && (!backupPassword || backupRepositoryStatus.busy))" x-text="backupBusy ? 'Выполняется…' : 'Запустить резервирование'"></button>
       </div>
     </section>
   </div>
@@ -423,7 +424,8 @@
         <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
         <button class="icon-button" title="Закрыть" @click="historyModalOpen=false">×</button>
       </div>
-      <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked">
+      <div class="repository-status" x-show="historyRepositoryStatus?.busy"><p x-text="historyRepositoryStatus?.message"></p></div>
+      <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked && !historyRepositoryStatus?.busy">
         <label class="field"><span>Пароль существующего репозитория</span><input type="password" x-model="historyPassword" autocomplete="current-password"></label>
         <button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword">Разблокировать</button>
       </div>
