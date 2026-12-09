@@ -43,7 +43,7 @@
     <div class="content">
       <div class="notice">
         <strong>Планы резервирования</strong>
-        <span>Профили задают типы данных, каталоги и исключения. Они не привязаны к конкретному серверу. Выполнение резервного копирования и восстановление подключим следующим этапом.</span>
+        <span>Профили задают типы данных, каталоги и исключения. Каждый профиль привязан к одному серверу. Выберите реальные источники на сервере.</span>
       </div>
 
       <section x-show="view==='servers'">
@@ -89,6 +89,7 @@
                 <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="profile.description || 'Без описания'"></p></div>
                 <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
               </div>
+              <div class="profile-paths"><strong>Сервер</strong><span x-text="servers.find(s => s.id === profile.serverId)?.name || 'Требуется назначить сервер'"></span></div>
               <div class="profile-targets">
                 <strong>Элементы резервирования</strong>
                 <div class="target-tags">
@@ -169,14 +170,29 @@
   </div>
 
   <!-- Profile form -->
-  <div class="overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="profileFormOpen=false">
-    <section class="modal modal-wide" @click.outside="profileFormOpen=false">
+  <div class="overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="if (!browserOpen) profileFormOpen=false">
+    <section class="modal modal-wide" @click.outside="if (!browserOpen) profileFormOpen=false">
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button class="icon-button" @click="profileFormOpen=false">×</button></div>
       <form @submit.prevent="saveProfile()">
+        <label class="field"><span>Сервер-источник</span>
+          <select x-model="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required>
+            <option value="">Выберите подключение</option>
+            <template x-for="server in servers" :key="server.id"><option :value="server.id" x-text="server.name + ' — ' + server.host"></option></template>
+          </select>
+        </label>
+        <div class="repository-status" x-show="profileForm.serverId">
+          <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary" @click="discoverProfileItems()" :disabled="discoveryBusy">Обновить</button></div>
+          <span x-show="discoveryBusy">Сканирование сервера…</span>
+          <template x-for="item in discoveryItems" :key="item.type + ':' + (item.systemComponent || item.databaseEngine + ':' + item.databaseName)">
+            <label class="restore-confirm"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span x-text="item.name + (item.type === 'database' ? ' · ' + item.databaseEngine : ' · ' + item.sourcePath)"></span></label>
+          </template>
+          <template x-for="warning in discoveryWarnings"><p class="form-error" x-text="warning"></p></template>
+          <span x-show="!discoveryBusy && !discoveryItems.length">Базы и компоненты не обнаружены. Проверьте доступ или выберите файлы.</span>
+        </div>
         <div class="form-grid">
           <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Production full backup" required></label>
           <label class="field"><span>Шаблон</span>
-            <select x-model="profileForm.preset" @change="applyProfilePreset()">
+            <select x-model="profileForm.preset" @change="applyProfilePreset()" :disabled="!profileForm.serverId || discoveryBusy">
               <template x-for="preset in profileOptions.presets" :key="preset.id"><option :value="preset.id" x-text="preset.name"></option></template>
             </select>
           </label>
@@ -193,9 +209,9 @@
         <div class="field field-full">
           <span>Элементы резервирования и назначения восстановления</span>
           <div class="backup-item-actions">
-            <button type="button" class="button button-secondary" @click="addBackupItem('files')">+ Файлы</button>
-            <button type="button" class="button button-secondary" @click="addBackupItem('database')">+ База данных</button>
-            <button type="button" class="button button-secondary" @click="addBackupItem('system')">+ Компонент сервера</button>
+            <button type="button" class="button button-secondary" @click="browseProfileFiles()" :disabled="!profileForm.serverId">+ Файлы</button>
+            
+            
           </div>
           <div class="backup-items">
             <template x-for="(item, index) in (profileForm.items || [])" :key="item.id || index">
@@ -207,27 +223,27 @@
                 <label class="field"><span>Название элемента</span><input x-model.trim="item.name" placeholder="Например, сайт или production"></label>
                 <template x-if="item.type === 'files'">
                   <div class="form-grid">
-                    <label class="field"><span>Исходная папка на сервере</span><input x-model.trim="item.sourcePath" placeholder="/home/site/apps/site" required></label>
+                    <label class="field"><span>Исходная папка на сервере</span><div class="inline-field"><input x-model.trim="item.sourcePath" readonly required><button type="button" class="button button-secondary" @click="browseProfileFiles(index)">Выбрать</button></div></label>
                     <label class="field"><span>Папка при восстановлении</span><input x-model.trim="item.restorePath" placeholder="/home/site/apps/site" required></label>
                   </div>
                 </template>
                 <template x-if="item.type === 'database'">
                   <div class="form-grid">
                     <label class="field"><span>СУБД</span>
-                      <select x-model="item.databaseEngine">
+                      <select x-model="item.databaseEngine" disabled>
                         <option value="auto">Определить автоматически</option>
                         <option value="mysql">MySQL</option>
                         <option value="mariadb">MariaDB</option>
                         <option value="postgresql">PostgreSQL</option>
                       </select>
                     </label>
-                    <label class="field"><span>База на сервере</span><input x-model.trim="item.databaseName" placeholder="site_db или * для всех" required></label>
+                    <label class="field"><span>База на сервере</span><input x-model.trim="item.databaseName" readonly required></label>
                     <label class="field field-full"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" placeholder="Оставьте исходное имя или укажите новое" required></label>
                   </div>
                 </template>
                 <template x-if="item.type === 'system'">
                   <label class="field"><span>Компонент</span>
-                    <select x-model="item.systemComponent">
+                    <select x-model="item.systemComponent" disabled>
                       <option value="open_go_panel">Open Go Panel и его состояние</option>
                       <option value="applications">Приложения и проекты</option>
                       <option value="server_files">Файловая система сервера</option>
@@ -268,16 +284,16 @@
         <div class="browser-state" x-show="browserBusy">Чтение каталога…</div>
         <div class="browser-state" x-show="!browserBusy && remoteEntries.length===0">Каталог пуст или нет доступа.</div>
         <template x-for="entry in remoteEntries" :key="entry.path">
-          <button class="browser-entry" @click="entry.isDir && !entry.isSymlink ? loadRemoteDirectory(entry.path) : null" :disabled="!entry.isDir || entry.isSymlink">
+          <button class="browser-entry" @click="entry.isDir && !entry.isSymlink ? loadRemoteDirectory(entry.path) : (profileBrowser ? selectRemotePath(entry.path) : null)" :disabled="(!entry.isDir || entry.isSymlink) && !profileBrowser">
             <span x-text="entry.isDir ? '▰' : '▱'"></span><span class="entry-name" x-text="entry.name"></span><small x-text="entry.isDir ? 'Каталог' : formatBytes(entry.size)"></small>
           </button>
         </template>
       </div>
       <div class="browser-footer">
-        <label class="field"><span>Добавить текущий каталог в профиль</span>
-          <select x-model="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
+        <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в профиль</span>
+          <select x-model="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles.filter(p => p.serverId === browseServer?.id)" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
         </label>
-        <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="!selectedProfileId || browserBusy">Добавить путь</button>
+        <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="(!profileBrowser && !selectedProfileId) || browserBusy">Добавить путь</button>
       </div>
       <p class="form-error" x-show="browserError" x-text="browserError"></p>
     </section>
@@ -293,7 +309,7 @@
 
       <div class="form-grid">
         <label class="field field-full"><span>Сервер для выполнения плана</span>
-          <select x-model="backupForm.serverId" :disabled="backupBusy">
+          <select x-model="backupForm.serverId" disabled>
             <option value="">Выберите сервер</option>
             <template x-for="server in servers" :key="server.id">
               <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
@@ -324,9 +340,14 @@
         <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
         <span>Для системных компонентов требуется SSH-подключение от root. SQLite Open Go Panel передаётся SQL-потоком в рамках read-транзакции; данные авторизаций MCP в дамп не включаются. Docker volumes копируются как файлы без гарантии согласованности работающего приложения.</span>
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
-        <span x-show="(profiles.find(item => item.id === backupForm.profileId)?.items || []).some(item => item.type === 'system')">Системные компоненты этого профиля пока не подключены к сборщику. Такой профиль пока не запустится целиком.</span>
       </div>
 
+      <div class="repository-status" x-show="backupBusy">
+        <strong x-text="backupProgress?.stage || 'Подготовка хранилища и подключения…'"></strong>
+        <progress style="width:100%" max="100" :value="backupProgress?.total > 0 ? 100 * backupProgress.completed / backupProgress.total : null"></progress>
+        <span x-text="backupProgress?.total ? backupProgress.completed + ' / ' + backupProgress.total + ' потоков' : 'Подготовка'"></span>
+        <span x-show="backupProgress?.bytes > 0" x-text="'Передано: ' + formatBytes(backupProgress?.bytes || 0)"></span>
+      </div>
       <div class="backup-result" x-show="backupResult">
         <strong>Резервирование завершено</strong>
         <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
@@ -359,9 +380,13 @@
         <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
         <button class="icon-button" title="Закрыть" @click="historyModalOpen=false">×</button>
       </div>
+      <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked">
+        <label class="field"><span>Пароль существующего репозитория</span><input type="password" x-model="historyPassword" autocomplete="current-password"></label>
+        <button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword">Разблокировать</button>
+      </div>
       <div class="history-list">
         <div class="browser-state" x-show="historyBusy">Загрузка снимков…</div>
-        <div class="browser-state" x-show="!historyBusy && !historyError && historySnapshots.length===0">Снимков пока нет.</div>
+        <div class="browser-state" x-show="!historyBusy && !historyError && historyRepositoryStatus && (!historyRepositoryStatus.initialized || historyRepositoryStatus.unlocked) && historySnapshots.length===0">Снимков пока нет.</div>
         <template x-for="snapshot in historySnapshots" :key="snapshot.id">
           <article class="history-item">
             <div class="history-item-head">
