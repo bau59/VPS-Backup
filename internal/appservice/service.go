@@ -52,6 +52,16 @@ func (s *AppService) GetServers() ([]model.Server, error) {
 func (s *AppService) GetProfiles() ([]model.Profile, error) {
 	profiles := s.store.Snapshot().Profiles
 	for i := range profiles {
+		if profiles[i].Retention.KeepLast == 0 && profiles[i].Retention.KeepDaily == 0 && profiles[i].Retention.KeepWeekly == 0 && profiles[i].Retention.KeepMonthly == 0 && profiles[i].Retention.KeepYearly == 0 {
+			profiles[i].Retention.KeepLast = 7
+			profiles[i].Retention.KeepDaily = 7
+			profiles[i].Retention.KeepWeekly = 4
+			profiles[i].Retention.KeepMonthly = 12
+			profiles[i].Retention.KeepYearly = 2
+		}
+		if profiles[i].Schedule.Frequency == "" { profiles[i].Schedule.Frequency = "daily" }
+		if profiles[i].Schedule.Time == "" { profiles[i].Schedule.Time = "02:00" }
+		if profiles[i].Schedule.Timezone == "" { profiles[i].Schedule.Timezone = "Local" }
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
