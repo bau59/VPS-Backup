@@ -284,3 +284,8 @@ func (s *Store) DeleteBackupCheckpoint(profileID string) error {
 		return nil
 	})
 }
+
+ // AcquireOperationLock serializes long repository operations across the GUI and scheduler.
+func (s *Store) AcquireOperationLock() (func(), error) {
+	return lockOperationFile(s.filename + ".operation.lock")
+}
