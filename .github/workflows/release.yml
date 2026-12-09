@@ -77,6 +77,15 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Generate application icon source
+        run: go run ./scripts/generate-icon.go
+
+      - name: Test
+        run: go test ./...
+
+      - name: Vet
+        run: go vet ./...
+
       - name: Install Wails CLI
         shell: bash
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
