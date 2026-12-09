@@ -719,6 +719,8 @@ Alpine.data("app", () => ({
   },
 
   toggleRestoreItem(itemID) {
+    this.restoreConflictReport = null;
+    this.restoreConflictConfirmed = false;
     if (this.restoreSelectedItemIDs.includes(itemID)) this.restoreSelectedItemIDs = this.restoreSelectedItemIDs.filter(id => id !== itemID);
     else this.restoreSelectedItemIDs.push(itemID);
   },
