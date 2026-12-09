@@ -287,6 +287,30 @@
         </div>
 
         <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
+        <div class="field field-full">
+          <span>Политика хранения снимков Restic</span>
+          <label class="restore-confirm"><input type="checkbox" x-model="profileForm.retention.enabled"><span>Автоматически очищать старые снимки после успешного резервирования</span></label>
+          <div class="form-grid" x-show="profileForm.retention.enabled">
+            <label class="field"><span>Последние снимки</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepLast"></label>
+            <label class="field"><span>Ежедневные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepDaily"></label>
+            <label class="field"><span>Еженедельные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepWeekly"></label>
+            <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
+            <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
+          </div>
+          <p class="form-hint">Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p>
+        </div>
+        <div class="field field-full">
+          <span>Расписание резервирования</span>
+          <label class="restore-confirm"><input type="checkbox" x-model="profileForm.schedule.enabled"><span>Включить автоматический запуск этого профиля</span></label>
+          <div class="form-grid" x-show="profileForm.schedule.enabled">
+            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option></select></label>
+            <label class="field"><span>Время</span><input type="time" x-model="profileForm.schedule.time" required></label>
+            <label class="field" x-show="profileForm.schedule.frequency==='weekly'"><span>День недели</span><select x-model.number="profileForm.schedule.weekday"><option value="0">Воскресенье</option><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option></select></label>
+            <label class="field" x-show="profileForm.schedule.frequency==='monthly'"><span>День месяца</span><input type="number" min="1" max="28" x-model.number="profileForm.schedule.dayOfMonth"></label>
+            <label class="field"><span>Часовой пояс</span><input x-model.trim="profileForm.schedule.timezone" placeholder="Local или Europe/Berlin"></label>
+          </div>
+          <p class="form-hint" x-show="profileForm.schedule.enabled && !schedulerInstalled">Сохранить расписание можно сейчас, но для фонового запуска установите исполнитель в разделе профилей.</p>
+        </div>
         <p class="form-hint">Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
