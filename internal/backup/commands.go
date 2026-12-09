@@ -187,3 +187,14 @@ func shellJoin(args []string) string {
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }
+
+func BuildSourceCheckCommand(sourcePath string) (string, error) {
+	sourcePath = path.Clean(strings.TrimSpace(sourcePath))
+	if !path.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, "\x00\r\n") {
+		return "", fmt.Errorf("source path must be absolute")
+	}
+	quoted := shellQuote(sourcePath)
+	return "if [ -e " + quoted + " ] || [ -L " + quoted + " ]; then " +
+		"if [ -r " + quoted + " ]; then printf 'readable\\n'; else printf 'unreadable\\n'; fi; " +
+		"else printf 'missing\\n'; fi", nil
+}
