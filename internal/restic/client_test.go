@@ -193,3 +193,26 @@ func TestDumpRejectsInvalidSnapshotAndFilename(t *testing.T) {
 		}
 	}
 }
+
+func TestParseForgetSummaryGroups(t *testing.T) {
+	output := []byte(`[
+		{"host":"backup","paths":["/srv"],"keep":[{"id":"keep-1","short_id":"keep-1","time":"2026-12-01T00:00:00Z"}],"remove":[{"id":"remove-1","short_id":"remove-1","time":"2026-11-01T00:00:00Z"}]},
+		{"host":"backup","paths":["/etc"],"keep":[{"id":"keep-2","short_id":"keep-2","time":"2026-12-02T00:00:00Z"}],"remove":[]}
+	]`)
+	summary, err := ParseForgetSummary(output)
+	if err != nil { t.Fatal(err) }
+	if len(summary.Remove) != 1 || summary.Remove[0].ID != "remove-1" { t.Fatalf("unexpected remove list: %#v", summary.Remove) }
+	if len(summary.Keep) != 2 { t.Fatalf("keep count = %d, want 2", len(summary.Keep)) }
+}
+
+func TestParseForgetSummaryRejectsInvalidJSON(t *testing.T) {
+	if _, err := ParseForgetSummary([]byte("not json")); err == nil { t.Fatal("expected invalid JSON error") }
+}
+
+func TestCheckReadDataSubsetValidation(t *testing.T) {
+	client, err := NewWithBinary("missing-restic-executable", t.TempDir(), "password")
+	if err != nil { t.Fatal(err) }
+	for _, value := range []string{"0%", "101%", "0/5", "6/5", "allx"} {
+		if err := client.CheckReadDataSubset(context.Background(), value); err == nil { t.Fatalf("expected invalid subset %q", value) }
+	}
+}
