@@ -440,7 +440,7 @@ Alpine.data("app", () => ({
       excludePatterns: [],
       storagePath: "",
       retention: { enabled: false, keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 2 },
-      schedule: { enabled: false, frequency: "daily", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local" }
+      schedule: { enabled: false, frequency: "daily", intervalMinutes: 60, startAt: "", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local" }
     };
     this.profileExcludesText = "";
     this.formError = "";
@@ -469,7 +469,7 @@ Alpine.data("app", () => ({
       items: [...(profile.items || [])].map(item => ({ ...item })),
       storagePath: profile.storagePath || "",
       retention: { enabled: false, keepLast: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 2, ...(profile.retention || {}) },
-      schedule: { enabled: false, frequency: "daily", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local", ...(profile.schedule || {}) }
+      schedule: { enabled: false, frequency: "daily", intervalMinutes: 60, startAt: "", time: "02:00", weekday: 0, dayOfMonth: 1, timezone: "Local", ...(profile.schedule || {}) }
     };
     this.profileExcludesText = (profile.excludePatterns || []).join("\n");
     this.formError = "";
