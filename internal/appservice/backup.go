@@ -194,7 +194,22 @@ func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSn
 }
 
 func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResult, error) {
-	backupRunMu.Lock()
+	started := time.Now().UTC()
+	profile, _ := s.findProfile(profileID)
+	serverName := ""
+	if server, err := s.findServer(serverID); err == nil { serverName = server.Name }
+	result, err := s.runBackup(serverID, profileID)
+	status, message := "success", "Резервирование завершено"
+	if err != nil { status, message = "error", err.Error() }
+	progressMu.Lock()
+	bytesTransferred := backupProgress.Bytes
+	progressMu.Unlock()
+	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred)
+	return result, err
+}
+
+func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResult, error) {
+	if !backupRunMu.TryLock() { return model.BackupRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())
