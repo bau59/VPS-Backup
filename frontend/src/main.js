@@ -129,7 +129,8 @@ Alpine.data("app", () => ({
     this.retentionPreview = null;
     this.retentionConfirmed = false;
     try {
-      await Promise.all([this.runPreflight(), this.refreshRepositoryStats()]);
+      await this.runPreflight();
+      await this.refreshRepositoryStats();
     } finally { this.maintenanceBusy = false; }
   },
 
