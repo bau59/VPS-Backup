@@ -49,6 +49,8 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 		add("Restic", "error", repoErr.Error())
 	} else if !repositoryStatus.Initialized {
 		add("Restic", "warning", "Репозиторий ещё не создан.")
+	} else if repositoryStatus.Busy {
+		add("Restic", "warning", repositoryStatus.Message)
 	} else if !repositoryStatus.Unlocked {
 		add("Restic", "error", "Репозиторий заблокирован. Введите пароль перед запуском.")
 	} else {
