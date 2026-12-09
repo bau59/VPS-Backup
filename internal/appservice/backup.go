@@ -330,13 +330,24 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 	if len(executableTasks) == 0 {
 		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
 	}
+	// Validate account export before streaming large database dumps.
+	for _, task := range executableTasks {
+		if task.kind == "database-globals" && task.engine != model.DatabaseEnginePostgreSQL {
+			if _, err := remote.RunCommand(ctx, "{\n"+task.command+"\n} >/dev/null"); err != nil {
+				return result, fmt.Errorf("MySQL account export preflight: %w", err)
+			}
+		}
+	}
 	result.TotalItems = len(executableTasks)
 	progressMu.Lock()
 	backupProgress.Total = result.TotalItems
 	progressMu.Unlock()
 
-	for _, task := range executableTasks {
+	var taskErrors []string
+	for taskIndex, task := range executableTasks {
+		if ctx.Err() != nil { return result, ctx.Err() }
 		progressMu.Lock()
+		backupProgress.CurrentTask = taskIndex + 1
 		backupProgress.Stage = "Передача данных"
 		backupProgress.CurrentItem = backupTaskProgressName(task)
 		progressMu.Unlock()
@@ -357,8 +368,9 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 			return remote.StreamCommand(ctx, task.command, progressWriter{destination})
 		})
 		if err != nil {
-			return result, fmt.Errorf("backup %q failed after %d of %d streams: %w",
-				task.item.Name, result.CompletedItems, result.TotalItems, err)
+			if ctx.Err() != nil { return result, ctx.Err() }
+			taskErrors = append(taskErrors, fmt.Sprintf("%s: %v", backupTaskProgressName(task), err))
+			continue
 		}
 
 		itemResult := model.BackupItemResult{
@@ -393,6 +405,9 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 			RestoreDatabaseName: task.restoreDatabaseName,
 			SnapshotID:          snapshot.ID,
 		})
+	}
+	if len(taskErrors) > 0 {
+		return result, fmt.Errorf("partial backup: %d of %d tasks saved; %s", result.CompletedItems, result.TotalItems, strings.Join(taskErrors, "; "))
 	}
 	result.CompletedAt = time.Now().UTC()
 	manifest.CompletedAt = result.CompletedAt
