@@ -28,7 +28,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	if err != nil { return model.PreflightReport{}, err }
 	server, err := s.findServer(profile.ServerID)
 	if err != nil { return model.PreflightReport{}, err }
-	report := model.PreflightReport{
+	report = model.PreflightReport{
 		ProfileID: profile.ID, ProfileName: profile.Name, ServerName: server.Name,
 		CheckedAt: time.Now().UTC(), Checks: []model.PreflightCheck{},
 	}
