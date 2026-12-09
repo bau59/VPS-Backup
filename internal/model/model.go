@@ -303,6 +303,8 @@ type PreflightReport struct {
 	ProfileName string `json:"profileName"`
 	ServerName string `json:"serverName"`
 	CheckedAt time.Time `json:"checkedAt"`
+	FreeBytes uint64 `json:"freeBytes"`
+	EstimatedBytes uint64 `json:"estimatedBytes"`
 	Checks []PreflightCheck `json:"checks"`
 	Passed int `json:"passed"`
 	Warnings int `json:"warnings"`
