@@ -42,7 +42,7 @@ The application includes:
 - Per-profile Restic retention rules with dry-run preview; old snapshots are forgotten and pruned only after a successful backup manifest.
 - Repository statistics and integrity checks, including configurable data subsets and full data reads.
 - Selective restore by manifest item, destination path/database-name overrides, cancellation and live transfer progress.
-- Per-profile daily, weekly and monthly schedules. A separate headless runner is installed as a systemd user service, macOS LaunchAgent or Windows logon task so scheduled backups continue when the GUI is closed.
+- Per-profile daily, weekly, monthly and custom interval schedules. A separate headless runner is installed as a systemd user service, macOS LaunchAgent or Windows logon task so scheduled backups continue when the GUI is closed.
 - A persistent operation journal for backup, restore, preflight, retention, integrity checks and scheduled runs.
 - Exclude patterns for streamed file items.
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
