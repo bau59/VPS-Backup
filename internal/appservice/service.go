@@ -62,6 +62,7 @@ func (s *AppService) GetProfiles() ([]model.Profile, error) {
 		if profiles[i].Schedule.Frequency == "" { profiles[i].Schedule.Frequency = "daily" }
 		if profiles[i].Schedule.Time == "" { profiles[i].Schedule.Time = "02:00" }
 		if profiles[i].Schedule.Timezone == "" { profiles[i].Schedule.Timezone = "Local" }
+		if profiles[i].Schedule.IntervalMinutes == 0 { profiles[i].Schedule.IntervalMinutes = 60 }
 		if profiles[i].Preset == "" {
 			profiles[i].Preset = model.ProfilePresetCustom
 		}
