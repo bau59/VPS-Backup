@@ -211,7 +211,8 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") {
 		bytesTransferred = 0
 	}
-	if err != nil && backupProgress.ProfileID == profileID {
+	if err != nil && backupProgress.ProfileID == profileID &&
+		!strings.Contains(err.Error(), "another backup or restore operation") {
 		backupProgress.Stage = "Ошибка"
 	}
 	progressMu.Unlock()
