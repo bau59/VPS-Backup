@@ -70,7 +70,7 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	remote, _, err := sshclient.Dial(cfg)
 	if err != nil { add("SSH", "error", err.Error()); return finishPreflight(report), nil }
 	defer remote.Close()
-	remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer remoteCancel()
 	add("SSH", "ok", "Подключение установлено.")
 
@@ -135,10 +135,12 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			if runErr != nil { add(item.Name, "error", runErr.Error()) } else if strings.TrimSpace(output) == "" || strings.TrimSpace(output) == "missing" {
 				add(item.Name, "warning", "Компонент не обнаружен на сервере.")
 			} else {
-				sizeCommand, sizeErr := backup.BuildSystemComponentSizeCommand(item.SystemComponent)
-				if sizeErr == nil {
+				if item.SystemComponent != model.SystemComponentServerFiles {
+					sizeCommand, sizeErr := backup.BuildSystemComponentSizeCommand(item.SystemComponent)
+					if sizeErr == nil {
 					if sizeOutput, sizeRunErr := remote.RunCommand(remoteCtx, sizeCommand); sizeRunErr == nil {
 						if value, parseErr := strconv.ParseUint(strings.TrimSpace(sizeOutput), 10, 64); parseErr == nil { report.EstimatedBytes += value }
+						}
 					}
 				}
 				add(item.Name, "ok", "Найдено: "+strings.ReplaceAll(strings.TrimSpace(output), "\\n", ", "))
