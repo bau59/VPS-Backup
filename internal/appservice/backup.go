@@ -99,7 +99,7 @@ func (s *AppService) InitializeProfileRepository(profileID, password string) (mo
 	if err != nil {
 		return model.ProfileRepositoryStatus{}, err
 	}
-	if strings.TrimSpace(password) == "" || len(password) < 12 {
+	if strings.TrimSpace(password) == "" {
 		return model.ProfileRepositoryStatus{}, fmt.Errorf("Restic password must contain at least 12 characters")
 	}
 
@@ -124,6 +124,9 @@ func (s *AppService) InitializeProfileRepository(profileID, password string) (mo
 		return s.GetProfileRepositoryStatus(profile.ID)
 	}
 
+	if len(password) < 12 {
+		return model.ProfileRepositoryStatus{}, fmt.Errorf("new Restic password must contain at least 12 characters")
+	}
 	previousPassword, previousPasswordErr := s.vault.Get(profile.ID, resticPasswordSecret)
 	hasPreviousPassword := previousPasswordErr == nil
 	if err := s.vault.Set(profile.ID, resticPasswordSecret, password); err != nil {
@@ -207,7 +210,10 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	if err != nil {
 		return model.BackupRunResult{}, err
 	}
-	server, err := s.findServer(serverID)
+	if profile.ServerID == "" || profile.ServerID != serverID {
+		return model.BackupRunResult{}, fmt.Errorf("select and save the profile source server before backup")
+	}
+	server, err := s.findServer(profile.ServerID)
 	if err != nil {
 		return model.BackupRunResult{}, err
 	}
@@ -550,6 +556,22 @@ func (s *AppService) findProfile(profileID string) (model.Profile, error) {
 	}
 	for _, profile := range s.store.Snapshot().Profiles {
 		if profile.ID == profileID {
+			if len(profile.Items) == 0 {
+				profile.Items = legacyBackupItems(profile)
+				if len(profile.Items) == 0 {
+					for _, preset := range s.GetProfileOptions().Presets {
+						if preset.ID == profile.Preset {
+							profile.Items = preset.Items
+							break
+						}
+					}
+				}
+			}
+			for i := range profile.Items {
+				if profile.Items[i].ID == "" {
+					profile.Items[i].ID = uuid.NewSHA1(uuid.NameSpaceURL, []byte(fmt.Sprintf("%s:%d", profile.ID, i))).String()
+				}
+			}
 			return profile, nil
 		}
 	}
