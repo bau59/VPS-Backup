@@ -372,3 +372,10 @@ type RestoreConflictReport struct {
 	Conflicts int `json:"conflicts"`
 	Warnings int `json:"warnings"`
 }
+
+type BackupCheckpoint struct {
+	Fingerprint string `json:"fingerprint"`
+	RunID string `json:"runId"`
+	StartedAt time.Time `json:"startedAt"`
+	Snapshots map[string]string `json:"snapshots"`
+}
