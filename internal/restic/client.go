@@ -2,6 +2,8 @@ package restic
 
 import (
 	"bytes"
+	"bufio"
+	"strconv"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -120,6 +122,77 @@ func (c *Client) Snapshots(ctx context.Context) ([]Snapshot, error) {
 func (c *Client) Check(ctx context.Context) error {
 	_, err := c.run(ctx, "check")
 	return err
+}
+
+type Stats struct {
+	TotalSize int64 `json:"total_size"`
+	TotalFileCount int64 `json:"total_file_count"`
+	SnapshotsCount int `json:"snapshots_count"`
+}
+
+type ForgetSummary struct {
+	Remove []Snapshot `json:"remove"`
+	Keep []Snapshot `json:"keep"`
+}
+
+func (c *Client) CheckReadDataSubset(ctx context.Context, subset string) error {
+	subset = strings.TrimSpace(subset)
+	if subset == "" { subset = "5%" }
+	if subset != "all" {
+		if !strings.HasSuffix(subset, "%") { return fmt.Errorf("read data subset must use percentage notation, for example 5%%") }
+		value := strings.TrimSuffix(subset, "%")
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 100 { return fmt.Errorf("read data subset percentage must be between 1%% and 100%%") }
+	}
+	_, err := c.run(ctx, "check", "--read-data-subset", subset)
+	return err
+}
+
+func (c *Client) Stats(ctx context.Context) (Stats, error) {
+	output, err := c.run(ctx, "stats", "--mode", "raw-data", "--json")
+	if err != nil { return Stats{}, err }
+	var result Stats
+	if err := json.Unmarshal(output, &result); err != nil {
+		return Stats{}, fmt.Errorf("decode Restic repository statistics: %w", err)
+	}
+	return result, nil
+}
+
+func (c *Client) Forget(ctx context.Context, args ...string) ([]byte, error) {
+	commandArgs := append([]string{"forget", "--json"}, args...)
+	return c.run(ctx, commandArgs...)
+}
+
+func (c *Client) Prune(ctx context.Context) error {
+	_, err := c.run(ctx, "prune")
+	return err
+}
+
+func ParseForgetSummary(output []byte) (ForgetSummary, error) {
+	var summary ForgetSummary
+	if err := json.Unmarshal(output, &summary); err == nil {
+		return summary, nil
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	scanner.Buffer(make([]byte, 4096), 4*1024*1024)
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 { continue }
+		var message struct {
+			MessageType string `json:"message_type"`
+			Remove []Snapshot `json:"remove"`
+			Keep []Snapshot `json:"keep"`
+		}
+		if err := json.Unmarshal(line, &message); err != nil { continue }
+		if message.MessageType == "forget" || len(message.Remove) > 0 || len(message.Keep) > 0 {
+			summary.Remove = append(summary.Remove, message.Remove...)
+			summary.Keep = append(summary.Keep, message.Keep...)
+		}
+	}
+	if err := scanner.Err(); err != nil { return summary, err }
+	if summary.Remove == nil { summary.Remove = []Snapshot{} }
+	if summary.Keep == nil { summary.Keep = []Snapshot{} }
+	return summary, nil
 }
 
 func (c *Client) Dump(ctx context.Context, snapshotID, filename string) ([]byte, error) {
