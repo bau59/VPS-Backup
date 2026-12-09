@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Fix MySQL/MariaDB account and grants export shell quoting.
+- Report backup progress as completed backup items, current item, transferred bytes and live transfer speed; do not count the manifest as a data item.
+- Fix checkbox sizing, form controls and responsive profile modal layout.
+- Prevent accidental profile-form dismissal and confirm discarding unsaved changes.
+- Keep profile form state intact while browsing remote files and handling discovery.
+
 ## 0.4.0
 
 - Bind every backup profile to exactly one SSH server while allowing multiple profiles per server.

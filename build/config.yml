@@ -7,7 +7,7 @@ info:
   description: "Cross-platform Linux VPS backup manager"
   copyright: "Copyright 2026 bau59"
   comments: "SSH-based backup management for Linux VPS"
-  version: "0.4.0"
+  version: "0.4.1"
 
 dev_mode:
   root_path: .

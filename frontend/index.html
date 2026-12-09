@@ -193,10 +193,10 @@
   </div>
 
   <!-- Profile form -->
-  <div class="overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="if (!browserOpen) profileFormOpen=false">
-    <section class="modal modal-wide" @click.outside="if (!browserOpen) profileFormOpen=false">
-      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button class="icon-button" @click="profileFormOpen=false">×</button></div>
-      <form @submit.prevent="saveProfile()">
+  <div class="overlay profile-overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="handleProfileEscape()">
+    <section class="modal modal-wide modal-profile">
+      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
+      <form @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
         <label class="field"><span>Сервер-источник</span>
           <select x-model="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required>
             <option value="">Выберите подключение</option>
@@ -318,8 +318,19 @@
         </div>
         <p class="form-hint">Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p>
         <p class="form-error" x-show="formError" x-text="formError"></p>
-        <div class="modal-actions"><button type="button" class="button button-muted" @click="profileFormOpen=false">Отмена</button><button type="submit" class="button button-primary">Сохранить профиль</button></div>
+        <div class="modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
       </form>
+    </section>
+  </div>
+
+  <div class="overlay overlay-confirm" x-show="profileDiscardConfirmOpen" x-transition.opacity>
+    <section class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="profile-discard-title">
+      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 id="profile-discard-title">Закрыть без сохранения?</h2></div></div>
+      <p>Изменения профиля не сохранены. Если закрыть окно, они будут потеряны.</p>
+      <div class="modal-actions">
+        <button type="button" class="button button-muted" @click="profileDiscardConfirmOpen=false">Продолжить редактирование</button>
+        <button type="button" class="button button-warning" @click="discardProfileChanges()">Закрыть без сохранения</button>
+      </div>
     </section>
   </div>
 
@@ -391,11 +402,27 @@
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
       </div>
 
-      <div class="repository-status" x-show="backupBusy">
-        <strong x-text="backupProgress?.stage || 'Подготовка хранилища и подключения…'"></strong>
-        <progress style="width:100%" max="100" :value="backupProgress?.total > 0 ? 100 * backupProgress.completed / backupProgress.total : null"></progress>
-        <span x-text="backupProgress?.total ? backupProgress.completed + ' / ' + backupProgress.total + ' потоков' : 'Подготовка'"></span>
-        <span x-show="backupProgress?.bytes > 0" x-text="'Передано: ' + formatBytes(backupProgress?.bytes || 0)"></span>
+      <div class="backup-progress-card" x-show="backupBusy">
+        <div class="backup-progress-heading">
+          <strong x-text="backupProgress?.stage || 'Подготовка хранилища и подключения…'"></strong>
+          <span class="tag" x-text="backupProgress?.stage === 'Готово' ? 'Готово' : backupProgress?.stage === 'Ошибка' ? 'Ошибка' : 'Выполняется'"></span>
+        </div>
+        <div class="backup-progress-track">
+          <div class="backup-progress-fill" :style="'width:' + (backupProgress?.total > 0 ? Math.min(100, 100 * backupProgress.completed / backupProgress.total) : 0) + '%'"></div>
+          <div class="backup-progress-activity" x-show="backupProgress?.currentItem"></div>
+        </div>
+        <div class="backup-progress-count" x-show="backupProgress?.total > 0">
+          <strong x-text="(backupProgress?.completed || 0) + ' из ' + (backupProgress?.total || 0)"></strong>
+          <span>элементов сохранено</span>
+        </div>
+        <div class="backup-progress-current" x-show="backupProgress?.currentItem">
+          <small>Сейчас обрабатывается</small>
+          <strong x-text="backupProgress?.currentItem"></strong>
+        </div>
+        <div class="backup-progress-stats">
+          <div><small>Передано</small><strong x-text="formatBytes(backupProgress?.bytes || 0)"></strong></div>
+          <div><small>Скорость передачи</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
+        </div>
       </div>
       <div class="backup-result" x-show="backupResult">
         <strong>Резервирование завершено</strong>

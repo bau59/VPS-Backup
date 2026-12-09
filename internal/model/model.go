@@ -267,11 +267,12 @@ type BackupDiscovery struct {
 }
 
 type BackupProgress struct {
- ProfileID string `json:"profileId"`
- Stage string `json:"stage"`
- Completed int `json:"completed"`
- Total int `json:"total"`
- Bytes int64 `json:"bytes"`
+	ProfileID   string `json:"profileId"`
+	Stage       string `json:"stage"`
+	CurrentItem string `json:"currentItem,omitempty"`
+	Completed   int    `json:"completed"`
+	Total       int    `json:"total"`
+	Bytes       int64  `json:"bytes"`
 }
 
 type RetentionPolicy struct {
