@@ -161,6 +161,8 @@ type ProfileRepositoryStatus struct {
 	Initialized    bool   `json:"initialized"`
 	PasswordStored bool   `json:"passwordStored"`
 	Unlocked       bool   `json:"unlocked"`
+	Busy           bool   `json:"busy"`
+	Message        string `json:"message,omitempty"`
 	SnapshotCount  int    `json:"snapshotCount"`
 }
 
