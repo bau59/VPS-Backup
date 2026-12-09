@@ -2,7 +2,9 @@ package main
 
 import (
 	"embed"
+	"context"
 	"log"
+	"os"
 
 	"github.com/bau59/vps-backup/internal/appservice"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -18,6 +20,10 @@ func main() {
 	service, err := appservice.New()
 	if err != nil {
 		log.Fatal(err)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--scheduler" {
+		if err := service.RunScheduler(context.Background()); err != nil { log.Fatal(err) }
+		return
 	}
 
 	app := application.New(application.Options{
