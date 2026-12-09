@@ -109,8 +109,8 @@ func (s *AppService) GetSchedulerStatus() bool {
 	case "linux":
 		path, err := schedulerUnitPath()
 		if err != nil { return false }
-		_, err = os.Stat(path)
-		return err == nil
+		if _, err := os.Stat(path); err != nil { return false }
+		return exec.Command("systemctl", "--user", "is-enabled", "vps-backup-scheduler.service").Run() == nil
 	case "darwin":
 		path, err := schedulerLaunchAgentPath()
 		if err != nil { return false }
