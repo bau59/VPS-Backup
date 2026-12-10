@@ -2,7 +2,6 @@ package restserver
 
 import (
 	"context"
-	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/bau59/vps-backup/internal/binutil"
 )
 
 //go:embed bin/*
@@ -47,42 +48,9 @@ func BinaryPath() (string, error) {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return "", fmt.Errorf("create rest-server cache directory: %w", err)
 	}
-	destination := filepath.Join(directory, filename)
-	expectedHash := sha256.Sum256(data)
-	if existing, readErr := os.ReadFile(destination); readErr == nil && sha256.Sum256(existing) == expectedHash {
-		if runtime.GOOS == "windows" {
-			return destination, nil
-		}
-		if err := os.Chmod(destination, 0700); err == nil {
-			return destination, nil
-		}
-	}
-	temporary, err := os.CreateTemp(directory, ".rest-server-*.tmp")
+	destination, err := binutil.Install(directory, filename, data)
 	if err != nil {
-		return "", fmt.Errorf("create temporary rest-server binary: %w", err)
-	}
-	temporaryPath := temporary.Name()
-	defer os.Remove(temporaryPath)
-	if err := temporary.Chmod(0700); err != nil {
-		temporary.Close()
-		return "", fmt.Errorf("set rest-server permissions: %w", err)
-	}
-	if _, err := temporary.Write(data); err != nil {
-		temporary.Close()
-		return "", fmt.Errorf("write rest-server binary: %w", err)
-	}
-	if err := temporary.Sync(); err != nil {
-		temporary.Close()
-		return "", fmt.Errorf("sync rest-server binary: %w", err)
-	}
-	if err := temporary.Close(); err != nil {
-		return "", fmt.Errorf("close rest-server binary: %w", err)
-	}
-	if err := os.Remove(destination); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("remove previous cached rest-server binary: %w", err)
-	}
-	if err := os.Rename(temporaryPath, destination); err != nil {
-		return "", fmt.Errorf("install rest-server binary: %w", err)
+		return "", fmt.Errorf("install cached rest-server binary: %w", err)
 	}
 	return destination, nil
 }
