@@ -175,7 +175,7 @@ func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
 		BuildMySQLGlobalsCommand(),
 		sqlite,
 		BuildOpenGoPanelFilesRestoreCommand(),
-		BuildSystemArchiveRestoreCommand("system-applications"),
+		BuildApplicationsRestoreCommand(),
 	}
 	for i, command := range commands {
 		process := exec.Command("sh", "-n")
