@@ -193,21 +193,21 @@ func BuildOpenGoPanelFilesRestoreCommand() string {
 	command.WriteString(requireRoot(
 		"set -eu; " +
 			"tmp=$(mktemp -d /var/tmp/vps-backup-ogp.XXXXXX) || exit 1; " +
-			"backup=$(mktemp -d /var/lib/open-go-panel/.pre-restore.XXXXXX) || { rm -rf -- \\"$tmp\\"; exit 1; }; ",
+			"backup=$(mktemp -d /var/lib/open-go-panel/.pre-restore.XXXXXX) || { rm -rf -- \"$tmp\"; exit 1; }; ",
 	))
-	command.WriteString("cleanup_tmp() { rm -rf -- \\"$tmp\\"; }; ")
-	command.WriteString("restore_old() { for rel in \\"$@\\"; do dest=\\"/$rel\\"; saved=\\"$backup/$rel\\"; rm -rf -- \\"$dest\\"; if [ -e \\"$saved\\" ] || [ -L \\"$saved\\" ]; then mkdir -p -- \\"$(dirname \\"$dest\\")\\"; mv -- \\"$saved\\" \\"$dest\\" || return 1; fi; done; }; ")
-	command.WriteString("tar --extract --file=- --directory=\\"$tmp\\" --numeric-owner --same-owner --same-permissions --acls --xattrs || { cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; }; ")
+	command.WriteString("cleanup_tmp() { rm -rf -- \"$tmp\"; }; ")
+	command.WriteString("restore_old() { for rel in \"$@\"; do dest=\"/$rel\"; saved=\"$backup/$rel\"; rm -rf -- \"$dest\"; if [ -e \"$saved\" ] || [ -L \"$saved\" ]; then mkdir -p -- \"$(dirname \"$dest\")\"; mv -- \"$saved\" \"$dest\" || return 1; fi; done; }; ")
+	command.WriteString("tar --extract --file=- --directory=\"$tmp\" --numeric-owner --same-owner --same-permissions --acls --xattrs || { cleanup_tmp; rm -rf -- \"$backup\"; exit 1; }; ")
 	command.WriteString("changed=''; ")
 	for _, rel := range paths {
 		q := shellQuote(rel)
-		command.WriteString("src=\\"$tmp/\\""+q+"; dest=\\"/\\""+q+"; saved=\\"$backup/\\""+q+"; ")
-		command.WriteString("if [ -e \\"$src\\" ] || [ -L \\"$src\\" ]; then ")
-		command.WriteString("mkdir -p -- \\"$(dirname \\"$dest\\")\\" \\"$(dirname \\"$saved\\")\\"; ")
-		command.WriteString("if [ -e \\"$dest\\" ] || [ -L \\"$dest\\" ]; then mv -- \\"$dest\\" \\"$saved\\" || { restore_old $changed; cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; }; fi; ")
-		command.WriteString("changed=\\"$changed "+rel+"\\"; ")
-		command.WriteString("if ! mv -- \\"$src\\" \\"$dest\\"; then restore_old $changed; cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; fi; fi; ")
+		command.WriteString("src=\"$tmp/\""+q+"; dest=\"/\""+q+"; saved=\"$backup/\""+q+"; ")
+		command.WriteString("if [ -e \"$src\" ] || [ -L \"$src\" ]; then ")
+		command.WriteString("mkdir -p -- \"$(dirname \"$dest\")\" \"$(dirname \"$saved\")\"; ")
+		command.WriteString("if [ -e \"$dest\" ] || [ -L \"$dest\" ]; then mv -- \"$dest\" \"$saved\" || { restore_old $changed; cleanup_tmp; rm -rf -- \"$backup\"; exit 1; }; fi; ")
+		command.WriteString("changed=\"$changed "+rel+"\"; ")
+		command.WriteString("if ! mv -- \"$src\" \"$dest\"; then restore_old $changed; cleanup_tmp; rm -rf -- \"$backup\"; exit 1; fi; fi; ")
 	}
-	command.WriteString("cleanup_tmp; if [ -z \\"$changed\\" ]; then rmdir -- \\"$backup\\"; else printf 'Previous Open Go Panel settings saved in %s\\\\n' \\"$backup\\"; fi")
+	command.WriteString("cleanup_tmp; if [ -z \"$changed\" ]; then rmdir -- \"$backup\"; else systemctl restart open-go-panel.service >/dev/null 2>&1 || true; printf 'Previous Open Go Panel settings saved in %s\\n' \"$backup\"; fi")
 	return command.String()
 }
