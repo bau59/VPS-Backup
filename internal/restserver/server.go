@@ -176,6 +176,7 @@ type limitedBuffer struct {
 }
 
 func (b *limitedBuffer) Write(data []byte) (int, error) {
+	originalLength := len(data)
 	const limit = 64 << 10
 	remaining := limit - b.value.Len()
 	if remaining > 0 {
@@ -184,7 +185,7 @@ func (b *limitedBuffer) Write(data []byte) (int, error) {
 		}
 		_, _ = b.value.Write(data)
 	}
-	return len(data), nil
+	return originalLength, nil
 }
 
 func (b *limitedBuffer) String() string {
