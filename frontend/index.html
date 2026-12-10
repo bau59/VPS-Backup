@@ -425,8 +425,9 @@
         </div>
         <div class="backup-progress-count" x-show="backupProgress?.currentItem"><strong x-text="'Задача ' + (backupProgress?.currentTask || 1) + ' из ' + (backupProgress?.total || 0)"></strong><span x-text="backupProgress?.currentItem"></span></div>
         <div class="backup-progress-stats">
-          <div><small>Передано</small><strong x-text="formatBytes(backupProgress?.bytes || 0)"></strong></div>
-          <div><small>Скорость передачи</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
+          <div x-show="backupProgress?.processedBytes > 0"><small>Проверено на VPS</small><strong x-text="formatBytes(backupProgress?.processedBytes || 0) + (backupProgress?.totalBytes > 0 ? ' / ' + formatBytes(backupProgress.totalBytes) : '')"></strong></div>
+          <div><small>Добавлено в репозиторий</small><strong x-text="formatBytes(backupProgress?.bytes || 0)"></strong></div>
+          <div><small>Скорость новых данных</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
         </div>
       </div>
       <div class="backup-result" x-show="backupResult">
