@@ -209,6 +209,34 @@ func TestParseForgetSummaryRejectsInvalidJSON(t *testing.T) {
 	if _, err := ParseForgetSummary([]byte("not json")); err == nil { t.Fatal("expected invalid JSON error") }
 }
 
+func TestRetentionCommandArgsRetryRepositoryLock(t *testing.T) {
+	for _, testCase := range []struct {
+		name string
+		command string
+		args []string
+		want []string
+	}{
+		{
+			name: "forget",
+			command: "forget",
+			args: []string{"--json", "--keep-last", "5"},
+			want: []string{"--retry-lock", "30m", "forget", "--json", "--keep-last", "5"},
+		},
+		{
+			name: "prune",
+			command: "prune",
+			want: []string{"--retry-lock", "30m", "prune"},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := retentionCommandArgs(testCase.command, testCase.args...)
+			if strings.Join(got, " ") != strings.Join(testCase.want, " ") {
+				t.Fatalf("retentionCommandArgs() = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
 func TestCheckReadDataSubsetValidation(t *testing.T) {
 	client, err := NewWithBinary("missing-restic-executable", t.TempDir(), "password")
 	if err != nil { t.Fatal(err) }
