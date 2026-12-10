@@ -511,12 +511,12 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		if retentionErr == nil {
 			retentionCtx, retentionCancel := context.WithTimeout(ctx, 2*time.Hour)
 			progressMu.Lock()
-			backupProgress.Stage = "Ожидание блокировки хранилища (до 30 мин.)"
+			backupProgress.Stage = "Применение политики хранения (ожидание блокировки до 30 мин.)"
 			progressMu.Unlock()
 			_, retentionErr = resticClient.Forget(retentionCtx, retentionArgs...)
 			if retentionErr == nil {
 				progressMu.Lock()
-				backupProgress.Stage = "Удаление неиспользуемых данных"
+				backupProgress.Stage = "Очистка неиспользуемых данных (ожидание блокировки до 30 мин.)"
 				progressMu.Unlock()
 				retentionErr = resticClient.Prune(retentionCtx)
 			}
