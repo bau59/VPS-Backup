@@ -178,6 +178,12 @@
             <span x-text="connectionResult.hostname"></span>
             <span x-text="connectionResult.operatingSystem + ' / ' + connectionResult.architecture"></span>
             <span x-text="'UID ' + connectionResult.uid"></span>
+            <span x-show="connectionResult?.resticInstalled" x-text="'Restic: ' + connectionResult.resticVersion"></span>
+          </div>
+          <div class="fingerprint-details" x-show="connectionResult?.connected && !connectionResult?.resticInstalled">
+            <strong>Restic не установлен</strong>
+            <span>Для инкрементального резервирования файлов VPS Backup установит собственную копию Restic в домашний каталог SSH-пользователя. Системные пакеты не заменяются.</span>
+            <button type="button" class="button button-primary" @click="installServerRestic()" :disabled="resticInstallBusy" x-text="resticInstallBusy ? 'Установка Restic…' : 'Установить Restic на VPS'"></button>
           </div>
           <button type="button" class="button button-secondary" x-show="connectionResult?.needsTrust" @click="trustObservedFingerprint()">Доверять этому ключу и проверить снова</button>
           <button type="button" class="button button-warning" x-show="connectionResult?.hostKeyChanged" @click="replaceObservedFingerprint()">Я проверил сервер — заменить отпечаток</button>

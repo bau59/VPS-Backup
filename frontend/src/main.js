@@ -326,6 +326,7 @@ Alpine.data("app", () => ({
   serverForm: {},
   connectionResult: null,
   connectionBusy: false,
+  resticInstallBusy: false,
   formError: "",
   profileFormOpen: false,
   profileForm: {},
@@ -541,6 +542,22 @@ Alpine.data("app", () => ({
       this.formError = this.errorMessage(error);
     } finally {
       this.connectionBusy = false;
+    }
+  },
+
+  async installServerRestic() {
+    if (!this.connectionResult?.connected || this.connectionResult?.resticInstalled || this.resticInstallBusy) return;
+    this.resticInstallBusy = true;
+    this.formError = "";
+    try {
+      this.connectionResult = await AppService.InstallServerRestic({
+        ...this.serverForm,
+        port: Number(this.serverForm.port || 22)
+      });
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    } finally {
+      this.resticInstallBusy = false;
     }
   },
 
