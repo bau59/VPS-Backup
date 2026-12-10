@@ -353,12 +353,14 @@ type RestoreProgress struct {
 
 type RestoreOverride struct {
 	ItemID string `json:"itemId"`
+	SnapshotID string `json:"snapshotId,omitempty"`
 	RestorePath string `json:"restorePath,omitempty"`
 	RestoreDatabaseName string `json:"restoreDatabaseName,omitempty"`
 }
 
 type RestoreConflict struct {
 	ItemID string `json:"itemId"`
+	SnapshotID string `json:"snapshotId,omitempty"`
 	Name string `json:"name"`
 	Target string `json:"target"`
 	Status string `json:"status"`
@@ -371,6 +373,7 @@ type RestoreConflictReport struct {
 	Items []RestoreConflict `json:"items"`
 	Conflicts int `json:"conflicts"`
 	Warnings int `json:"warnings"`
+	Errors int `json:"errors"`
 }
 
 type BackupCheckpoint struct {

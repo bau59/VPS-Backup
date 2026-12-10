@@ -20,6 +20,36 @@ import (
 
 const backupManifestFilename = "metadata/backup-manifest.json"
 
+func isOpenGoPanelMigrationItem(item model.BackupManifestItem) bool {
+	if item.Skipped {
+		return false
+	}
+	switch item.Type {
+	case model.BackupItemFiles:
+		return item.Kind == "files"
+	case model.BackupItemDatabase:
+		return item.Kind == "database" || item.Kind == "database-globals"
+	case model.BackupItemSystem:
+		return item.Kind == "system-applications" ||
+			item.Kind == "system-open-go-panel" ||
+			item.Kind == "system-open-go-panel-database"
+	default:
+		return false
+	}
+}
+
+func restoreItemSelected(item model.BackupManifestItem, selected map[string]struct{}) bool {
+	if len(selected) == 0 {
+		return true
+	}
+	if _, ok := selected[item.SnapshotID]; ok {
+		return true
+	}
+	// Keep compatibility with clients that still send profile item IDs.
+	_, ok := selected[item.ItemID]
+	return ok
+}
+
 var (
 	restoreCancelMu sync.Mutex
 	restoreCancel context.CancelFunc
@@ -147,23 +177,44 @@ func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID 
 	}
 
 	selected := make(map[string]struct{}, len(itemIDs))
-	for _, id := range itemIDs { selected[id] = struct{}{} }
-	overrideByID := make(map[string]model.RestoreOverride, len(overrides))
-	for _, override := range overrides { overrideByID[override.ItemID] = override }
+	for _, id := range itemIDs {
+		selected[id] = struct{}{}
+	}
+	overrideBySnapshotID := make(map[string]model.RestoreOverride, len(overrides))
+	overrideByItemID := make(map[string]model.RestoreOverride, len(overrides))
+	for _, override := range overrides {
+		if override.SnapshotID != "" {
+			overrideBySnapshotID[override.SnapshotID] = override
+		} else {
+			overrideByItemID[override.ItemID] = override
+		}
+	}
 	items := make([]model.BackupManifestItem, 0, len(manifest.Items))
 	for _, item := range manifest.Items {
-		if len(selected) > 0 { if _, ok := selected[item.ItemID]; !ok { continue } }
+		if !restoreItemSelected(item, selected) {
+			continue
+		}
 		if item.Skipped {
 			result.SkippedItems = append(result.SkippedItems, item.Name+": "+item.SkipReason)
 			continue
 		}
-		if override, ok := overrideByID[item.ItemID]; ok {
+		if !isOpenGoPanelMigrationItem(item) {
+			result.SkippedItems = append(result.SkippedItems, item.Name+": системный компонент не переносится в режиме миграции Open Go Panel")
+			continue
+		}
+		override, ok := overrideBySnapshotID[item.SnapshotID]
+		if !ok {
+			override, ok = overrideByItemID[item.ItemID]
+		}
+		if ok {
 			if override.RestorePath != "" && item.Type == model.BackupItemFiles {
 				value, err := validateManifestAbsolutePath(override.RestorePath)
-				if err != nil { return result, fmt.Errorf("invalid restore path for %q: %w", item.Name, err) }
+				if err != nil {
+					return result, fmt.Errorf("invalid restore path for %q: %w", item.Name, err)
+				}
 				item.RestorePath = value
 			}
-			if override.RestoreDatabaseName != "" && item.Type == model.BackupItemDatabase {
+			if override.RestoreDatabaseName != "" && item.Type == model.BackupItemDatabase && item.Kind == "database" {
 				item.RestoreDatabaseName = strings.TrimSpace(override.RestoreDatabaseName)
 			}
 		}
@@ -406,14 +457,14 @@ func restorePriority(item model.BackupManifestItem) int {
 		return 10
 	case item.Type == model.BackupItemDatabase:
 		return 20
-	case item.Type == model.BackupItemFiles:
+	case item.Kind == "system-open-go-panel":
+		return 25
+	case item.Kind == "system-applications", item.Type == model.BackupItemFiles:
 		return 30
-	case item.Kind == "system-server-files":
-		return 40
 	case item.Kind == "system-open-go-panel-database":
 		return 90
 	default:
-		return 50
+		return 100
 	}
 }
 
