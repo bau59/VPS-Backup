@@ -5,6 +5,7 @@ import (
 	"github.com/bau59/vps-backup/internal/backup"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -293,6 +294,7 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 	checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	resticInstalled, resticVersion, resticPath, resticErr := inspectRemoteRestic(checkCtx, client, info)
+	reverseForwardAvailable, reverseForwardErr := checkReverseForward(checkCtx, client)
 	message := "SSH connection verified"
 	if resticInstalled {
 		message += "; Restic " + restic.BundledVersion() + " is ready"
@@ -300,6 +302,9 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 		message += "; Restic check: " + resticErr.Error()
 	} else {
 		message += "; Restic " + restic.BundledVersion() + " must be installed before creating a profile"
+	}
+	if reverseForwardErr != nil {
+		message += "; reverse SSH forwarding unavailable: " + reverseForwardErr.Error()
 	}
 
 	return model.ConnectionResult{
@@ -311,8 +316,9 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 		UID:                info.UID,
 		ResticInstalled:    resticInstalled,
 		ResticVersion:      resticVersion,
-		ResticPath:         resticPath,
-		Message:            message,
+		ResticPath:              resticPath,
+		ReverseForwardAvailable: reverseForwardAvailable,
+		Message:                 message,
 	}, nil
 }
 
@@ -375,17 +381,22 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 		}
 		return model.ConnectionResult{}, fmt.Errorf("installed Restic version does not match bundled version %s: %s", restic.BundledVersion(), strings.TrimSpace(versionOutput))
 	}
+	reverseForwardAvailable, forwardErr := checkReverseForward(ctx, remote)
+	if forwardErr != nil {
+		return model.ConnectionResult{}, fmt.Errorf("Restic installed, but SSH reverse port forwarding is unavailable: %w", forwardErr)
+	}
 	return model.ConnectionResult{
-		Connected:          true,
-		HostKeyFingerprint: fingerprint,
-		Hostname:           info.Hostname,
-		OperatingSystem:    info.OS,
-		Architecture:       info.Arch,
-		UID:                info.UID,
-		ResticInstalled:    true,
-		ResticVersion:      strings.TrimSpace(versionOutput),
-		ResticPath:         remotePath,
-		Message:            "SSH connection verified; Restic installed successfully",
+		Connected:               true,
+		HostKeyFingerprint:      fingerprint,
+		Hostname:                info.Hostname,
+		OperatingSystem:         info.OS,
+		Architecture:            info.Arch,
+		UID:                     info.UID,
+		ResticInstalled:         true,
+		ResticVersion:           strings.TrimSpace(versionOutput),
+		ResticPath:              remotePath,
+		ReverseForwardAvailable: reverseForwardAvailable,
+		Message:                 "SSH connection verified; Restic installed and reverse forwarding is ready",
 	}, nil
 }
 
@@ -416,7 +427,28 @@ func (s *AppService) checkServerResticInstalled(server model.Server) error {
 	if !installed {
 		return fmt.Errorf("Restic %s is not installed on server %q; install it in the server connection before creating a profile", restic.BundledVersion(), server.Name)
 	}
+	if _, err := checkReverseForward(ctx, remote); err != nil {
+		return fmt.Errorf("SSH reverse port forwarding is required for incremental backups on server %q: %w", server.Name, err)
+	}
 	return nil
+}
+
+
+func checkReverseForward(ctx context.Context, remote *sshclient.Client) (bool, error) {
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return false, fmt.Errorf("reserve local forwarding probe port: %w", err)
+	}
+	address := probe.Addr().String()
+	forward, err := remote.ForwardLocal(ctx, address)
+	_ = probe.Close()
+	if err != nil {
+		return false, err
+	}
+	if err := forward.Close(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func inspectRemoteRestic(ctx context.Context, remote *sshclient.Client, info sshclient.ServerInfo) (bool, string, string, error) {

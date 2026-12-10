@@ -179,6 +179,8 @@
             <span x-text="connectionResult.operatingSystem + ' / ' + connectionResult.architecture"></span>
             <span x-text="'UID ' + connectionResult.uid"></span>
             <span x-show="connectionResult?.resticInstalled" x-text="'Restic: ' + connectionResult.resticVersion"></span>
+            <span x-show="connectionResult?.reverseForwardAvailable">Обратный SSH-туннель: доступен</span>
+            <span x-show="connectionResult?.connected && !connectionResult?.reverseForwardAvailable">Обратный SSH-туннель: недоступен</span>
           </div>
           <div class="fingerprint-details" x-show="connectionResult?.connected && !connectionResult?.resticInstalled">
             <strong>Restic не установлен</strong>

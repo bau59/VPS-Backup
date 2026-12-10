@@ -83,6 +83,11 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	} else {
 		add("Restic на VPS", "ok", "Установлен: "+version)
 	}
+	if _, forwardErr := checkReverseForward(remoteCtx, remote); forwardErr != nil {
+		add("Обратный SSH-туннель", "error", forwardErr.Error())
+	} else {
+		add("Обратный SSH-туннель", "ok", "Разрешён; локальный REST backend будет доступен только через SSH.")
+	}
 
 	uid, uidErr := remote.RunCommand(remoteCtx, "id -u")
 	isRoot := uidErr == nil && strings.TrimSpace(uid) == "0"
