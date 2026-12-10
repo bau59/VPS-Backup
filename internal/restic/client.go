@@ -443,7 +443,7 @@ func (w *BackupOutput) Write(value []byte) (int, error) {
 			}
 			break
 		}
-		line := bytes.TrimSpace(w.pending[:index])
+		line := append([]byte(nil), bytes.TrimSpace(w.pending[:index])...)
 		w.pending = append(w.pending[:0], w.pending[index+1:]...)
 		w.parseLine(line)
 		if w.parseErr != nil {
