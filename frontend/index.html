@@ -157,7 +157,7 @@
           <label class="field"><span>Порт SSH</span><input type="number" min="1" max="65535" x-model.number="serverForm.port" required></label>
           <label class="field"><span>Пользователь</span><input x-model.trim="serverForm.username" placeholder="root" required></label>
           <label class="field"><span>Авторизация</span>
-            <select x-model="serverForm.authMethod"><option value="password">Пароль</option><option value="private_key">SSH-ключ</option></select>
+            <select x-model="serverForm.authMethod" x-select-ui="serverForm.authMethod"><option value="password">Пароль</option><option value="private_key">SSH-ключ</option></select>
           </label>
           <template x-if="serverForm.authMethod==='password'">
             <label class="field"><span>Пароль <small x-show="serverForm.id">пусто — не менять</small></span><input type="password" x-model="serverForm.password" autocomplete="new-password"></label>
@@ -198,7 +198,7 @@
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
       <form @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
         <label class="field"><span>Сервер-источник</span>
-          <select x-model="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required>
+          <select x-model="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p = x-select-ui="profileForm.serverId"> p.id === profileForm.id && p.serverId)" required>
             <option value="">Выберите подключение</option>
             <template x-for="server in servers" :key="server.id"><option :value="server.id" x-text="server.name + ' — ' + server.host"></option></template>
           </select>
@@ -215,7 +215,7 @@
         <div class="form-grid">
           <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Production full backup" required></label>
           <label class="field"><span>Шаблон</span>
-            <select x-model="profileForm.preset" @change="applyProfilePreset()" :disabled="!profileForm.serverId || discoveryBusy">
+            <select x-model="profileForm.preset" @change="applyProfilePreset()" :disabled="!profileForm.serverId || discoveryBusy" x-select-ui="profileForm.preset">
               <template x-for="preset in profileOptions.presets" :key="preset.id"><option :value="preset.id" x-text="preset.name"></option></template>
             </select>
           </label>
@@ -253,7 +253,7 @@
                 <template x-if="item.type === 'database'">
                   <div class="form-grid">
                     <label class="field"><span>СУБД</span>
-                      <select x-model="item.databaseEngine" disabled>
+                      <select x-model="item.databaseEngine" disabled x-select-ui="item.databaseEngine">
                         <option value="auto">Определить автоматически</option>
                         <option value="mysql">MySQL</option>
                         <option value="mariadb">MariaDB</option>
@@ -266,7 +266,7 @@
                 </template>
                 <template x-if="item.type === 'system'">
                   <label class="field"><span>Компонент</span>
-                    <select x-model="item.systemComponent" disabled>
+                    <select x-model="item.systemComponent" disabled x-select-ui="item.systemComponent">
                       <option value="open_go_panel">Open Go Panel и его состояние</option>
                       <option value="applications">Приложения и проекты</option>
                       <option value="server_files">Файловая система сервера</option>
@@ -293,7 +293,7 @@
         <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
         <div class="field field-full">
           <span>Политика хранения снимков Restic</span>
-          <label class="field"><span>Готовая политика</span><select @change="applyRetentionPreset($event.target.value)" :value="retentionPreset()"><option value="off">Без очистки</option><option value="minimal">Минимум</option><option value="standard">Стандарт</option><option value="frequent">Часто</option><option value="long">Надолго</option><option value="total">Тотальный</option><option value="custom">Точная настройка</option></select></label>
+          <label class="field"><span>Готовая политика</span><select @change="applyRetentionPreset($event.target.value)" :value="retentionPreset()" x-select-ui="retentionPreset()"><option value="off">Без очистки</option><option value="minimal">Минимум</option><option value="standard">Стандарт</option><option value="frequent">Часто</option><option value="long">Надолго</option><option value="total">Тотальный</option><option value="custom">Точная настройка</option></select></label>
           <p class="form-hint" x-show="profileForm.retention?.enabled && !retentionAdvanced" x-text="'Последние: ' + profileForm.retention?.keepLast + ' · День: ' + profileForm.retention?.keepDaily + ' · Неделя: ' + profileForm.retention?.keepWeekly + ' · Месяц: ' + profileForm.retention?.keepMonthly + ' · Год: ' + profileForm.retention?.keepYearly"></p>
           <div class="form-grid" x-show="profileForm.retention?.enabled && retentionAdvanced">
             <label class="field"><span>Последние снимки</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepLast"></label>
@@ -306,12 +306,12 @@
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
-          <label class="restore-confirm"><input type="checkbox" x-model="profileForm.schedule.enabled"><span>Включить автоматический запуск этого профиля</span></label>
+          <label class="restore-confirm setting-switch"><span>Включить автоматический запуск этого профиля</span><input type="checkbox" class="switch-input" role="switch" x-model="profileForm.schedule.enabled"></label>
           <div class="form-grid" x-show="profileForm.schedule.enabled">
-            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekdays">5 раз в неделю (Пн–Пт)</option><option value="three-times-weekly">3 раза в неделю (Пн, Ср, Пт)</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="interval">С интервалом</option></select></label>
+            <label class="field"><span>Периодичность</span><select x-model="profileForm.schedule.frequency" x-select-ui="profileForm.schedule.frequency"><option value="daily">Ежедневно</option><option value="weekdays">5 раз в неделю (Пн–Пт)</option><option value="three-times-weekly">3 раза в неделю (Пн, Ср, Пт)</option><option value="weekly">Еженедельно</option><option value="monthly">Ежемесячно</option><option value="interval">С интервалом</option></select></label>
             <label class="field" x-show="profileForm.schedule.frequency!=='interval'"><span>Время</span><input type="time" x-model="profileForm.schedule.time" :required="profileForm.schedule?.enabled && profileForm.schedule?.frequency!=='interval'"></label>
             <label class="field" x-show="profileForm.schedule.frequency==='interval'"><span>Интервал, минут</span><input type="number" min="15" max="10080" step="15" x-model.number="profileForm.schedule.intervalMinutes"></label>
-            <label class="field" x-show="profileForm.schedule.frequency==='weekly'"><span>День недели</span><select x-model.number="profileForm.schedule.weekday"><option value="0">Воскресенье</option><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option></select></label>
+            <label class="field" x-show="profileForm.schedule.frequency==='weekly'"><span>День недели</span><select x-model.number="profileForm.schedule.weekday" x-select-ui="profileForm.schedule.weekday"><option value="0">Воскресенье</option><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option></select></label>
             <label class="field" x-show="profileForm.schedule.frequency==='monthly'"><span>День месяца</span><input type="number" min="1" max="28" x-model.number="profileForm.schedule.dayOfMonth"></label>
             <label class="field"><span>Часовой пояс</span><input x-model.trim="profileForm.schedule.timezone" placeholder="Local или Europe/Berlin"></label>
           </div>
@@ -351,7 +351,7 @@
       </div>
       <div class="browser-footer">
         <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в профиль</span>
-          <select x-model="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles.filter(p => p.serverId === browseServer?.id)" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
+          <select x-model="selectedProfileId" x-select-ui="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles.filter(p => p.serverId === browseServer?.id)" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
         </label>
         <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="(!profileBrowser && !selectedProfileId) || browserBusy">Добавить путь</button>
       </div>
@@ -369,7 +369,7 @@
 
       <div class="form-grid">
         <label class="field field-full"><span>Сервер для выполнения плана</span>
-          <select x-model="backupForm.serverId" disabled>
+          <select x-model="backupForm.serverId" disabled x-select-ui="backupForm.serverId">
             <option value="">Выберите сервер</option>
             <template x-for="server in servers" :key="server.id">
               <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
@@ -509,7 +509,7 @@
       <div class="form-grid" x-show="restoreManifest">
         <label class="field field-full">
           <span>Новый VPS</span>
-          <select x-model="restoreServerId" @change="checkRestoreConflicts()" :disabled="restoreBusy || restoreResult">
+          <select x-model="restoreServerId" @change="checkRestoreConflicts()" :disabled="restoreBusy || restoreResult" x-select-ui="restoreServerId">
             <option value="">Выберите целевой сервер</option>
             <template x-for="server in servers" :key="server.id">
               <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
@@ -632,7 +632,7 @@
       </div>
       <div class="repository-status">
         <div class="repository-status-head"><strong>Проверка целостности</strong></div>
-        <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset"><option value="structure">Только структура</option><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
+        <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset" x-select-ui="integritySubset"><option value="structure">Только структура</option><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
         <button class="button button-secondary" @click="checkIntegrity()" :disabled="maintenanceBusy">Запустить restic check</button>
       </div>
       <div class="repository-status">
