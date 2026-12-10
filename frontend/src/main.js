@@ -84,7 +84,7 @@ Alpine.data("app", () => ({
   restoreConfirmed: false,
   restoreResult: null,
   restoreProgress: null,
-  restoreSelectedItemIDs: [],
+  restoreSelectedSnapshotIDs: [],
   restoreConflictReport: null,
   restoreConflictConfirmed: false,
 
@@ -710,6 +710,46 @@ Alpine.data("app", () => ({
     } catch (error) { this.historyError = this.errorMessage(error); }
     finally { this.historyBusy = false; }
   },
+  isOpenGoPanelMigrationItem(item) {
+    if (!item || item.skipped) return false;
+    if (item.type === "files") return item.kind === "files";
+    if (item.type === "database") return item.kind === "database" || item.kind === "database-globals";
+    return item.type === "system" && [
+      "system-applications",
+      "system-open-go-panel",
+      "system-open-go-panel-database"
+    ].includes(item.kind);
+  },
+
+  restoreItems() {
+    return (this.restoreManifest?.items || []).filter(item => this.isOpenGoPanelMigrationItem(item));
+  },
+
+  restoreExcludedCount() {
+    return (this.restoreManifest?.items || []).filter(item => !item.skipped && !this.isOpenGoPanelMigrationItem(item)).length;
+  },
+
+  restoreItemDescription(item) {
+    if (item.kind === "database-globals") return item.databaseEngine + " · пользователи и права доступа";
+    if (item.kind === "system-applications") return "Каталоги /home, /srv, /var/www и /opt · исходные пути";
+    if (item.kind === "system-open-go-panel") return "Настройки и реестры Open Go Panel · без системных служб";
+    if (item.kind === "system-open-go-panel-database") return "SQLite · /var/lib/open-go-panel/panel.db";
+    if (item.type === "database") return "База: " + item.databaseName + " · " + item.databaseEngine;
+    if (item.type === "files") return item.sourcePath + " → " + item.restorePath;
+    return item.kind;
+  },
+
+  selectedRestoreOverrides() {
+    return this.restoreItems()
+      .filter(item => this.restoreSelectedSnapshotIDs.includes(item.snapshotId))
+      .map(item => ({
+        itemId: item.itemId,
+        snapshotId: item.snapshotId,
+        restorePath: item.type === "files" ? item.restorePath : "",
+        restoreDatabaseName: item.type === "database" && item.kind === "database" ? item.restoreDatabaseName : ""
+      }));
+  },
+
   async openRestore(snapshot) {
     this.restoreSnapshot = snapshot;
     this.restoreProfileId = this.historyProfileId;
@@ -719,7 +759,7 @@ Alpine.data("app", () => ({
     this.restoreError = "";
     this.restoreResult = null;
     this.restoreProgress = null;
-    this.restoreSelectedItemIDs = [];
+    this.restoreSelectedSnapshotIDs = [];
     this.restoreConflictReport = null;
     this.restoreConflictConfirmed = false;
     this.restoreConfirmed = false;
@@ -730,7 +770,7 @@ Alpine.data("app", () => ({
         this.restoreProfileId,
         snapshot.id
       );
-      this.restoreSelectedItemIDs = [...new Set((this.restoreManifest.items || []).filter(item => !item.skipped).map(item => item.itemId))];
+      this.restoreSelectedSnapshotIDs = this.restoreItems().map(item => item.snapshotId).filter(Boolean);
     } catch (error) {
       this.restoreError = this.errorMessage(error);
     } finally {
@@ -742,47 +782,47 @@ Alpine.data("app", () => ({
     this.restoreConflictReport = null;
     this.restoreConflictConfirmed = false;
     this.restoreError = "";
-    if (!this.restoreServerId || !this.restoreManifest || !this.restoreSelectedItemIDs.length) return;
+    if (!this.restoreServerId || !this.restoreManifest || !this.restoreSelectedSnapshotIDs.length) return;
     this.restoreBusy = true;
     try {
-      const overrides = (this.restoreManifest.items || []).filter(item => this.restoreSelectedItemIDs.includes(item.itemId)).map(item => ({
-        itemId: item.itemId,
-        restorePath: item.type === "files" ? item.restorePath : "",
-        restoreDatabaseName: item.type === "database" ? item.restoreDatabaseName : ""
-      }));
       this.restoreConflictReport = await AppService.CheckRestoreConflicts(
         this.restoreServerId,
         this.restoreProfileId,
         this.restoreSnapshot.id,
-        this.restoreSelectedItemIDs,
-        overrides
+        this.restoreSelectedSnapshotIDs,
+        this.selectedRestoreOverrides()
       );
     } catch (error) {
       this.restoreError = this.errorMessage(error);
-    } finally { this.restoreBusy = false; }
+    } finally {
+      this.restoreBusy = false;
+    }
   },
 
   async runRestore() {
     this.restoreError = "";
     if (!this.restoreConfirmed) {
-      this.restoreError = "Подтвердите перезапись данных на целевом сервере.";
+      this.restoreError = "Подтвердите перенос выбранных данных на целевой VPS.";
       return;
     }
     if (!this.restoreServerId) {
-      this.restoreError = "Выберите целевой сервер.";
+      this.restoreError = "Выберите новый VPS.";
       return;
     }
-
-    if (!this.restoreSelectedItemIDs.length) {
+    if (!this.restoreSelectedSnapshotIDs.length) {
       this.restoreError = "Выберите хотя бы один элемент для восстановления.";
       return;
     }
     if (!this.restoreConflictReport) {
-      this.restoreError = "Сначала проверьте конфликты на целевом сервере.";
+      this.restoreError = "Сначала проверьте новый VPS.";
+      return;
+    }
+    if (this.restoreConflictReport.errors > 0) {
+      this.restoreError = "Исправьте ошибки предварительной проверки и проверьте целевой VPS повторно.";
       return;
     }
     if ((this.restoreConflictReport.conflicts > 0 || this.restoreConflictReport.warnings > 0) && !this.restoreConflictConfirmed) {
-      this.restoreError = "Подтвердите, что проверили существующие данные и предупреждения целевого сервера.";
+      this.restoreError = "Подтвердите, что проверили существующие данные и предупреждения целевого VPS.";
       return;
     }
     this.restoreBusy = true;
@@ -790,11 +830,6 @@ Alpine.data("app", () => ({
     this.restoreProgress = null;
     let progressTimer;
     try {
-      const overrides = (this.restoreManifest.items || []).filter(item => this.restoreSelectedItemIDs.includes(item.itemId)).map(item => ({
-        itemId: item.itemId,
-        restorePath: item.type === "files" ? item.restorePath : "",
-        restoreDatabaseName: item.type === "database" ? item.restoreDatabaseName : ""
-      }));
       progressTimer = setInterval(async () => {
         try {
           const progress = await AppService.GetRestoreProgress(this.restoreProfileId);
@@ -805,8 +840,8 @@ Alpine.data("app", () => ({
         this.restoreServerId,
         this.restoreProfileId,
         this.restoreSnapshot.id,
-        this.restoreSelectedItemIDs,
-        overrides
+        this.restoreSelectedSnapshotIDs,
+        this.selectedRestoreOverrides()
       );
     } catch (error) {
       this.restoreError = this.errorMessage(error);
@@ -816,11 +851,14 @@ Alpine.data("app", () => ({
     }
   },
 
-  toggleRestoreItem(itemID) {
+  toggleRestoreItem(snapshotID) {
     this.restoreConflictReport = null;
     this.restoreConflictConfirmed = false;
-    if (this.restoreSelectedItemIDs.includes(itemID)) this.restoreSelectedItemIDs = this.restoreSelectedItemIDs.filter(id => id !== itemID);
-    else this.restoreSelectedItemIDs.push(itemID);
+    if (this.restoreSelectedSnapshotIDs.includes(snapshotID)) {
+      this.restoreSelectedSnapshotIDs = this.restoreSelectedSnapshotIDs.filter(id => id !== snapshotID);
+    } else {
+      this.restoreSelectedSnapshotIDs.push(snapshotID);
+    }
   },
 
   async cancelRestore() {

@@ -493,23 +493,24 @@
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title">
       <div class="modal-head">
         <div>
-          <div class="eyebrow">RESTORE FROM RESTIC</div>
-          <h2 id="restore-dialog-title">Восстановление резервной копии</h2>
+          <div class="eyebrow">OPEN GO PANEL MIGRATION</div>
+          <h2 id="restore-dialog-title">Перенос на новый VPS</h2>
           <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
         </div>
         <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy">×</button>
       </div>
 
-      <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение манифеста резервной копии…</div>
+      <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение состава резервной копии…</div>
       <div class="restore-source" x-show="restoreManifest">
         <span>Источник</span>
         <strong x-text="restoreManifest?.serverName || 'Сервер из манифеста'"></strong>
       </div>
+
       <div class="form-grid" x-show="restoreManifest">
         <label class="field field-full">
-          <span>Целевой сервер</span>
+          <span>Новый VPS</span>
           <select x-model="restoreServerId" @change="checkRestoreConflicts()" :disabled="restoreBusy || restoreResult">
-            <option value="">Выберите сервер</option>
+            <option value="">Выберите целевой сервер</option>
             <template x-for="server in servers" :key="server.id">
               <option :value="server.id" x-text="server.name + ' — ' + server.username + '@' + server.host"></option>
             </template>
@@ -517,71 +518,86 @@
         </label>
       </div>
 
-      <div class="backup-item-actions" x-show="restoreManifest && restoreServerId">
-        <button type="button" class="button button-secondary" @click="checkRestoreConflicts()" :disabled="restoreBusy">Проверить конфликты повторно</button>
-      </div>
-      <div class="repository-status" x-show="restoreConflictReport">
-        <div class="repository-status-head"><strong>Проверка целевого сервера</strong><span class="tag" x-text="restoreConflictReport?.conflicts + ' конфликтов · ' + restoreConflictReport?.warnings + ' предупреждений'"></span></div>
-        <template x-for="(conflict, index) in (restoreConflictReport?.items || [])" :key="conflict.itemId + ':' + conflict.target + ':' + index">
-          <article class="restore-item"><div><strong x-text="conflict.name"></strong><small x-text="conflict.target + ' · ' + conflict.message"></small></div><span class="tag" :class="conflict.status==='conflict' ? 'tag-warning' : (conflict.status==='warning' ? 'tag-muted' : 'tag-ready')" x-text="conflict.status"></span></article>
-        </template>
-        <label class="restore-confirm" x-show="restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0">
-          <input type="checkbox" x-model="restoreConflictConfirmed" :disabled="restoreBusy">
-          <span>Я проверил существующие данные и предупреждения целевого сервера. Разрешаю продолжить.</span>
-        </label>
+      <div class="restore-warning" x-show="restoreManifest">
+        <strong>Что будет перенесено</strong>
+        <span>Файлы и проекты — в указанные пути. Архив «Приложения и проекты» восстанавливается в исходные каталоги /home, /srv, /var/www и /opt.</span>
+        <span>Базы данных — каждая отдельно, с возможностью указать новое имя. Пользователи и права СУБД восстанавливаются отдельным потоком.</span>
+        <span>Настройки и база Open Go Panel восстанавливаются в штатные каталоги панели. Перед этим установите Open Go Panel и необходимые СУБД на новом VPS.</span>
+        <span>SSH, Firewall, системных пользователей, ОС, Docker, PHP-конфигурацию, systemd, Caddy и Nginx из старого VPS не переносим.</span>
       </div>
 
-      <div class="restore-warning" x-show="restoreManifest">
-        <strong>Внимание: операция перезаписывает данные</strong>
-        <span>Файлы будут восстановлены в пути из манифеста. Базы MySQL/MariaDB и PostgreSQL с целевыми именами будут удалены и созданы заново.</span>
-        <span>Системные компоненты применяются от root. Docker и Open Go Panel могут быть перезапущены; SSH, Firewall, Caddy и Nginx автоматически не перезапускаются.</span>
-        <span>Конфигурации сети, hostname, fstab, пользователей, SSH и Firewall копируются с источника. Проверьте их перед перезагрузкой; они могут не соответствовать новому VPS.</span>
-        <span>Перед восстановлением сделайте резервную копию целевого сервера. Для переноса на новый VPS предварительно установите необходимые службы и совместимые версии СУБД; желательно использовать ту же ОС и архитектуру.</span>
-        <span x-show="restoreServerId && restoreServerId === restoreManifest?.serverId">Выбран исходный сервер. Восстановление может откатить его текущее состояние.</span>
+      <div class="backup-item-actions" x-show="restoreManifest && restoreServerId">
+        <button type="button" class="button button-secondary" @click="checkRestoreConflicts()" :disabled="restoreBusy">Проверить новый VPS</button>
+      </div>
+      <div class="repository-status" x-show="restoreConflictReport">
+        <div class="repository-status-head">
+          <strong>Проверка целевого VPS</strong>
+          <span class="tag" x-text="restoreConflictReport?.errors + ' ошибок · ' + restoreConflictReport?.conflicts + ' конфликтов · ' + restoreConflictReport?.warnings + ' предупреждений'"></span>
+        </div>
+        <template x-for="(conflict, index) in (restoreConflictReport?.items || [])" :key="(conflict.snapshotId || conflict.itemId) + ':' + conflict.target + ':' + index">
+          <article class="restore-item">
+            <div><strong x-text="conflict.name"></strong><small x-text="conflict.target + ' · ' + conflict.message"></small></div>
+            <span class="tag" :class="conflict.status==='error' || conflict.status==='conflict' ? 'tag-warning' : (conflict.status==='warning' ? 'tag-muted' : 'tag-ready')" x-text="conflict.status==='error' ? 'Ошибка' : conflict.status"></span>
+          </article>
+        </template>
+        <label class="restore-confirm" x-show="restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0">
+          <input type="checkbox" x-model="restoreConflictConfirmed" :disabled="restoreBusy || restoreConflictReport?.errors > 0">
+          <span>Я проверил существующие данные и разрешаю их замену.</span>
+        </label>
       </div>
 
       <div class="restore-items" x-show="restoreManifest">
         <div class="restore-items-head">
-          <strong>Состав запуска</strong>
-          <span x-text="restoreSelectedItemIDs.length + ' выбрано из ' + (restoreManifest?.items || []).filter(item => !item.skipped).length"></span>
+          <strong>Файлы и базы для переноса</strong>
+          <span x-text="restoreSelectedSnapshotIDs.length + ' выбрано из ' + restoreItems().length"></span>
         </div>
-        <div class="backup-item-actions"><button type="button" class="button button-secondary" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedItemIDs = [...new Set((restoreManifest?.items || []).filter(item => !item.skipped).map(item => item.itemId))]">Выбрать всё</button><button type="button" class="button button-muted" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedItemIDs = []">Снять выбор</button></div>
-        <template x-for="item in (restoreManifest?.items || [])" :key="item.itemId + ':' + item.kind">
+        <div class="backup-item-actions">
+          <button type="button" class="button button-secondary" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedSnapshotIDs = restoreItems().map(item => item.snapshotId).filter(Boolean)">Выбрать всё</button>
+          <button type="button" class="button button-muted" @click="restoreConflictReport=null; restoreConflictConfirmed=false; restoreSelectedSnapshotIDs = []">Снять выбор</button>
+        </div>
+        <template x-for="item in restoreItems()" :key="item.snapshotId">
           <article class="restore-item">
-            <label class="restore-confirm"><input type="checkbox" :checked="restoreSelectedItemIDs.includes(item.itemId)" @change="toggleRestoreItem(item.itemId)" :disabled="restoreBusy || item.skipped"><span></span></label>
+            <label class="restore-confirm">
+              <input type="checkbox" :checked="restoreSelectedSnapshotIDs.includes(item.snapshotId)" @change="toggleRestoreItem(item.snapshotId)" :disabled="restoreBusy">
+              <span></span>
+            </label>
             <div>
               <strong x-text="item.name"></strong>
-              <small x-text="item.skipped ? 'Пропущено: ' + item.skipReason : (item.databaseName ? 'База: ' + item.databaseName : (item.restorePath ? item.sourcePath + ' → ' + item.restorePath : item.kind))"></small>
-              <label class="field" x-show="!item.skipped && item.type === 'files'"><span>Путь восстановления</span><input x-model.trim="item.restorePath" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy"></label>
-              <label class="field" x-show="!item.skipped && item.type === 'database'"><span>Имя базы при восстановлении</span><input x-model.trim="item.restoreDatabaseName" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy"></label>
+              <small x-text="restoreItemDescription(item)"></small>
+              <label class="field" x-show="item.type === 'files'">
+                <span>Куда восстановить</span>
+                <input x-model.trim="item.restorePath" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy">
+              </label>
+              <label class="field" x-show="item.type === 'database' && item.kind === 'database'">
+                <span>Имя базы на новом VPS</span>
+                <input x-model.trim="item.restoreDatabaseName" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy">
+              </label>
             </div>
-            <span class="tag" :class="item.skipped ? 'tag-muted' : 'tag-ready'" x-text="item.skipped ? 'Пропущено' : 'Будет восстановлено'"></span>
+            <span class="tag tag-ready">Перенос</span>
           </article>
         </template>
+        <p class="form-hint" x-show="restoreExcludedCount() > 0" x-text="restoreExcludedCount() + ' системных компонентов исключено: настройки ОС, SSH, Firewall, Docker, Caddy/Nginx и системные пользователи не переносятся.'"></p>
       </div>
 
       <label class="restore-confirm" x-show="restoreManifest && !restoreResult">
         <input type="checkbox" x-model="restoreConfirmed" :disabled="restoreBusy">
-        <span>Подтверждаю восстановление выбранных элементов с возможной перезаписью целевых данных.</span>
+        <span>Подтверждаю перенос выбранных файлов и баз данных на целевой VPS. Существующие данные могут быть заменены.</span>
       </label>
 
       <div class="repository-status" x-show="restoreBusy">
-        <strong x-text="restoreProgress?.stage || 'Подготовка восстановления…'"></strong>
+        <strong x-text="restoreProgress?.stage || 'Подготовка переноса…'"></strong>
         <progress style="width:100%" max="100" :value="restoreProgress?.total > 0 ? 100 * restoreProgress.completed / restoreProgress.total : null"></progress>
         <span x-text="restoreProgress?.total ? restoreProgress.completed + ' / ' + restoreProgress.total + ' элементов' : 'Подготовка'"></span>
         <span x-show="restoreProgress?.bytes > 0" x-text="'Передано: ' + formatBytes(restoreProgress?.bytes || 0)"></span>
       </div>
       <div class="restore-result" x-show="restoreResult">
-        <strong>Восстановление завершено</strong>
+        <strong>Перенос завершён</strong>
         <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems"></span>
         <template x-for="item in (restoreResult?.items || [])" :key="item.itemId + ':' + item.snapshotId">
-          <div class="backup-result-item">
-            <span x-text="item.name"></span>
-            <code x-text="item.snapshotId.slice(0, 12)"></code>
-          </div>
+          <div class="backup-result-item"><span x-text="item.name"></span><code x-text="item.snapshotId.slice(0, 12)"></code></div>
         </template>
         <div class="backup-result-skipped" x-show="(restoreResult?.skippedItems || []).length">
-          <strong>Пропущено</strong>
+          <strong>Не перенесено</strong>
           <template x-for="item in (restoreResult?.skippedItems || [])" :key="item"><span x-text="item"></span></template>
         </div>
       </div>
@@ -590,7 +606,7 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="closeRestore()" :disabled="restoreBusy">Закрыть</button>
         <button type="button" class="button button-warning" @click="cancelRestore()" x-show="restoreBusy && restoreManifest">Остановить</button>
-        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConflictReport || !restoreConfirmed || !restoreSelectedItemIDs.length || ((restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0) && !restoreConflictConfirmed) || restoreResult" x-text="restoreBusy ? 'Восстановление…' : 'Восстановить выбранное'"></button>
+        <button type="button" class="button button-primary" @click="runRestore()" :disabled="restoreBusy || !restoreManifest || !restoreServerId || !restoreConflictReport || restoreConflictReport?.errors > 0 || !restoreConfirmed || !restoreSelectedSnapshotIDs.length || ((restoreConflictReport?.conflicts > 0 || restoreConflictReport?.warnings > 0) && !restoreConflictConfirmed) || restoreResult" x-text="restoreBusy ? 'Перенос…' : 'Перенести на новый VPS'"></button>
       </div>
     </section>
   </div>
