@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4
+
+- Retry Restic repository locks for up to 30 minutes during automatic snapshot retention (forget and prune).
+- Show separate progress stages while waiting for the repository lock and pruning unused data.
+- Keep a completed backup successful when retention cleanup cannot acquire the repository lock; report the cleanup warning separately from backup success.
+
+
 ## 0.4.3
 
 - Add an Open Go Panel migration flow to restore a backup onto a different target VPS.
