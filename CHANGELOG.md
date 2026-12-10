@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.7
+
+- Open a fresh SSH connection for every backup stream instead of reusing a potentially stale session throughout the run.
+- Retry one interrupted SSH transfer once from the beginning of the current task while preserving completed snapshots and checkpoint state.
+- Stop the remaining tasks when SSH cannot be re-established, preventing cascaded errors from a dead connection.
+- Retry only SSH transport failures; report authentication, host-key and remote command failures without automatic retries.
+
 ## 0.4.5
 
 - Use build/config.yml as the application version source for desktop builds and Windows metadata.
