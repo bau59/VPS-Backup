@@ -3,7 +3,6 @@ package restserver
 import (
 	"context"
 	"embed"
-	"errors"
 	"fmt"
 	"io"
 	"net"
