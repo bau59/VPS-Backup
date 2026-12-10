@@ -937,7 +937,7 @@ func serverResticPath(home, architecture string) (string, error) {
 	if !path.IsAbs(home) || strings.ContainsAny(home, string([]byte{0, 10, 13})) {
 		return "", fmt.Errorf("source server returned an invalid home directory")
 	}
-	if architecture != "x86_64" && architecture != "aarch64" && architecture != "arm64" {
+	if architecture != "x86_64" && architecture != "aarch64" && architecture != "amd64" && architecture != "arm64" {
 		return "", fmt.Errorf("remote Restic is not available for Linux architecture %q", architecture)
 	}
 	return path.Join(home, ".local", "share", "vps-backup", "tools", "restic", restic.BundledVersion(), "restic"), nil

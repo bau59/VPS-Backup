@@ -123,8 +123,8 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 		if err != nil {
 			return nil, err
 		}
-		resticExcludes := make([]string, 0, len(patterns))
-		for _, pattern := range patterns {
+		resticExcludes := append([]string{}, excludes...)
+		for _, pattern := range patterns[len(excludes):] {
 			pattern = strings.TrimPrefix(pattern, "./")
 			if pattern != "" {
 				resticExcludes = append(resticExcludes, "/"+strings.TrimPrefix(pattern, "/"))
