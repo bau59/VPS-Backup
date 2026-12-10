@@ -485,10 +485,10 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		progressMu.Lock()
 		backupProgress.CurrentTask = taskIndex + 1
 		backupProgress.Stage = "Передача данных"
+		backupProgress.ProcessedBytes = 0
+		backupProgress.TotalBytes = 0
 		if task.remoteFilesystem {
 			backupProgress.Stage = "Сканирование и инкрементальная передача"
-			backupProgress.ProcessedBytes = 0
-			backupProgress.TotalBytes = 0
 		}
 		backupProgress.CurrentItem = backupTaskProgressName(task)
 		progressMu.Unlock()
