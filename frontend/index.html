@@ -524,6 +524,7 @@
         <span>Базы данных — каждая отдельно, с возможностью указать новое имя. Пользователи и права СУБД восстанавливаются отдельным потоком.</span>
         <span>Настройки и база Open Go Panel восстанавливаются в штатные каталоги панели. Перед этим установите Open Go Panel и необходимые СУБД на новом VPS.</span>
         <span>SSH, Firewall, системных пользователей, ОС, Docker, PHP-конфигурацию, systemd, Caddy и Nginx из старого VPS не переносим.</span>
+        <span x-show="restoreServerId && restoreServerId === restoreManifest?.serverId">Выбран исходный VPS. Восстановление может откатить его текущее состояние.</span>
       </div>
 
       <div class="backup-item-actions" x-show="restoreManifest && restoreServerId">

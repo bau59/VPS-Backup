@@ -226,3 +226,19 @@ func TestBuildRestoreCommandRejectsUnrelatedSystemComponents(t *testing.T) {
 		}
 	}
 }
+
+
+func TestBuildApplicationsRestoreCommandKeepsPreviousFiles(t *testing.T) {
+	command := BuildApplicationsRestoreCommand()
+	for _, expected := range []string{
+		"tar --extract --file=- --directory=/",
+		"--numeric-owner",
+		"--acls",
+		"--xattrs",
+		"--backup=numbered",
+	} {
+		if !strings.Contains(command, expected) {
+			t.Fatalf("applications restore command %q does not contain %q", command, expected)
+		}
+	}
+}

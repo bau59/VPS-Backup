@@ -218,7 +218,7 @@ func (s *AppService) CheckRestoreConflicts(serverID, profileID, manifestSnapshot
 				if runErr != nil {
 					add(item, "/home, /srv, /var/www, /opt", "error", runErr.Error())
 				} else if strings.TrimSpace(output) != "" {
-					add(item, "/home, /srv, /var/www, /opt", "conflict", "Архив проектов восстановит исходную структуру каталогов. Существующие файлы могут быть заменены.")
+					add(item, "/home, /srv, /var/www, /opt", "conflict", "Архив проектов восстановит исходную структуру каталогов. Tar сохранит заменяемые файлы в нумерованных резервных копиях рядом.")
 				} else {
 					add(item, "/home, /srv, /var/www, /opt", "ok", "Каталоги проектов ещё не существуют.")
 				}

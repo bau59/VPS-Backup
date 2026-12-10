@@ -34,7 +34,7 @@ func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
 		case "system-open-go-panel-database":
 			return BuildSQLiteRestoreCommand("/var/lib/open-go-panel/panel.db")
 		case "system-applications":
-			return BuildSystemArchiveRestoreCommand(item.Kind), nil
+			return BuildApplicationsRestoreCommand(), nil
 		default:
 			return "", fmt.Errorf("system component %q is not supported by Open Go Panel migration", item.Kind)
 		}
@@ -210,4 +210,9 @@ func BuildOpenGoPanelFilesRestoreCommand() string {
 	}
 	command.WriteString("cleanup_tmp; if [ -z \"$changed\" ]; then rmdir -- \"$backup\"; else systemctl restart open-go-panel.service >/dev/null 2>&1 || true; printf 'Previous Open Go Panel settings saved in %s\\n' \"$backup\"; fi")
 	return command.String()
+}
+
+
+func BuildApplicationsRestoreCommand() string {
+	return requireRoot("exec tar --extract --file=- --directory=/ --numeric-owner --same-owner --same-permissions --acls --xattrs --backup=numbered")
 }
