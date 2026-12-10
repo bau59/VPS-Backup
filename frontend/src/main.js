@@ -250,10 +250,21 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
     trigger.focus();
   }
 
+  const parentLabel = el.closest("label.field");
+  function onLabelClick(event) {
+    if (trigger.contains(event.target) || event.target.closest(".custom-select")) return;
+    event.preventDefault();
+    if (!el.disabled) {
+      trigger.focus();
+      open();
+    }
+  }
+
   trigger.addEventListener("click", onTriggerClick);
   trigger.addEventListener("keydown", onKeydown);
   el.addEventListener("change", syncSelected);
   el.addEventListener("invalid", onInvalid);
+  parentLabel?.addEventListener("click", onLabelClick);
   document.addEventListener("pointerdown", onOutsidePointer, true);
   document.addEventListener("scroll", positionMenu, true);
   window.addEventListener("resize", positionMenu);
@@ -279,6 +290,7 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
     trigger.removeEventListener("keydown", onKeydown);
     el.removeEventListener("change", syncSelected);
     el.removeEventListener("invalid", onInvalid);
+    parentLabel?.removeEventListener("click", onLabelClick);
     document.removeEventListener("pointerdown", onOutsidePointer, true);
     document.removeEventListener("scroll", positionMenu, true);
     window.removeEventListener("resize", positionMenu);
