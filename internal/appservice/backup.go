@@ -955,7 +955,8 @@ func latestTaskParentSnapshot(snapshots []restic.Snapshot, profileID, serverID s
 			!containsTag(snapshot.Tags, "server:"+serverID) ||
 			!containsTag(snapshot.Tags, "item:"+task.item.ID) ||
 			!containsTag(snapshot.Tags, "kind:"+task.kind) ||
-			containsTag(snapshot.Tags, "kind:manifest") {
+			containsTag(snapshot.Tags, "kind:manifest") ||
+			!snapshotMatchesTaskSources(snapshot, task.sourcePaths) {
 			continue
 		}
 		if !found || snapshot.Time.After(latest.Time) {
@@ -964,6 +965,23 @@ func latestTaskParentSnapshot(snapshots []restic.Snapshot, profileID, serverID s
 		}
 	}
 	return latest, found
+}
+
+
+func snapshotMatchesTaskSources(snapshot restic.Snapshot, sourcePaths []string) bool {
+	for _, snapshotPath := range snapshot.Paths {
+		snapshotPath = path.Clean(snapshotPath)
+		for _, sourcePath := range sourcePaths {
+			sourcePath = path.Clean(sourcePath)
+			if sourcePath == snapshotPath {
+				return true
+			}
+			if matched, err := path.Match(sourcePath, snapshotPath); err == nil && matched {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func backupRemoteFilesystemTask(
