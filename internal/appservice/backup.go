@@ -2,6 +2,7 @@ package appservice
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -199,11 +200,24 @@ func (s *AppService) GetProfileBackupHistory(profileID string) ([]model.BackupSn
 }
 
 func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResult, error) {
+	return s.runBackupRecorded(serverID, profileID, false)
+}
+
+func (s *AppService) RestartBackup(serverID, profileID string) (model.BackupRunResult, error) {
+	return s.runBackupRecorded(serverID, profileID, true)
+}
+
+func (s *AppService) GetBackupCheckpoint(profileID string) (model.BackupCheckpoint, error) {
+	if err := s.store.Reload(); err != nil { return model.BackupCheckpoint{}, err }
+	return s.store.Snapshot().PendingBackups[profileID], nil
+}
+
+func (s *AppService) runBackupRecorded(serverID, profileID string, fresh bool) (model.BackupRunResult, error) {
 	started := time.Now().UTC()
 	profile, _ := s.findProfile(profileID)
 	serverName := ""
 	if server, err := s.findServer(serverID); err == nil { serverName = server.Name }
-	result, err := s.runBackup(serverID, profileID)
+	result, err := s.runBackup(serverID, profileID, fresh)
 	status, message := "success", "Резервирование завершено"
 	if err != nil { status, message = "error", err.Error() }
 	progressMu.Lock()
@@ -220,9 +234,13 @@ func (s *AppService) RunBackup(serverID, profileID string) (model.BackupRunResul
 	return result, err
 }
 
-func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResult, error) {
+func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.BackupRunResult, error) {
 	if !backupRunMu.TryLock() { return model.BackupRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return model.BackupRunResult{}, lockErr }
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil { return model.BackupRunResult{}, err }
 
 	ctx, cancel := context.WithCancel(context.Background())
 	backupCancelMu.Lock()
@@ -330,13 +348,60 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 	if len(executableTasks) == 0 {
 		return result, fmt.Errorf("profile %q has no installed or executable backup items", profile.Name)
 	}
+	// Validate account export before streaming large database dumps.
+	for _, task := range executableTasks {
+		if task.kind == "database-globals" && task.engine != model.DatabaseEnginePostgreSQL {
+			if _, err := remote.RunCommand(ctx, "{\n"+task.command+"\n} >/dev/null"); err != nil {
+				return result, fmt.Errorf("MySQL account export preflight: %w", err)
+			}
+		}
+	}
+	// Only reuse snapshots from an identical source, destination and task plan.
+	fingerprintData, err := json.Marshal([]any{profile.ID, profile.ServerID, profile.StoragePath, profile.Items, profile.ExcludePatterns, server.Host, server.Port, server.Username, server.HostKeyFingerprint})
+	if err != nil { return result, err }
+	hash := sha256.New()
+	_, _ = hash.Write(fingerprintData)
+	for _, task := range executableTasks {
+		data, err := json.Marshal([]any{task.filename, task.command, task.kind, task.sourcePath, task.sourceIsDir, task.databaseName, task.restoreDatabaseName, task.engine})
+		if err != nil { return result, err }
+		_, _ = hash.Write(data)
+	}
+	fingerprint := fmt.Sprintf("%x", hash.Sum(nil))
+	checkpoint := model.BackupCheckpoint{Fingerprint: fingerprint, RunID: result.RunID, StartedAt: result.StartedAt, Snapshots: map[string]string{}}
+	available := map[string]restic.Snapshot{}
+	if pending, ok := s.store.Snapshot().PendingBackups[profile.ID]; ok && !fresh {
+		if pending.Fingerprint != fingerprint {
+			return result, fmt.Errorf("backup plan changed; start a new backup explicitly")
+		}
+		snapshots, err := resticClient.Snapshots(ctx)
+		if err != nil { return result, err }
+		for _, snapshot := range snapshots {
+			if containsTag(snapshot.Tags, "profile:"+profile.ID) && containsTag(snapshot.Tags, "server:"+server.ID) && containsTag(snapshot.Tags, "run:"+pending.RunID) {
+				if containsTag(snapshot.Tags, "kind:manifest") {
+					// The prior process may have exited after committing the manifest.
+					fresh = true
+				}
+				available[snapshot.ID] = snapshot
+			}
+		}
+		if !fresh {
+			checkpoint = pending
+			if checkpoint.Snapshots == nil { checkpoint.Snapshots = map[string]string{} }
+			result.RunID, result.StartedAt = pending.RunID, pending.StartedAt
+			manifest.RunID, manifest.StartedAt = pending.RunID, pending.StartedAt
+		}
+	}
+	if err := s.store.SaveBackupCheckpoint(profile.ID, checkpoint); err != nil { return result, err }
 	result.TotalItems = len(executableTasks)
 	progressMu.Lock()
 	backupProgress.Total = result.TotalItems
 	progressMu.Unlock()
 
-	for _, task := range executableTasks {
+	var taskErrors []string
+	for taskIndex, task := range executableTasks {
+		if ctx.Err() != nil { return result, ctx.Err() }
 		progressMu.Lock()
+		backupProgress.CurrentTask = taskIndex + 1
 		backupProgress.Stage = "Передача данных"
 		backupProgress.CurrentItem = backupTaskProgressName(task)
 		progressMu.Unlock()
@@ -353,14 +418,27 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 		}
 
 		snapshotHost := server.Name + "-" + shortServerID(server.ID)
-		snapshot, err := resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
-			return remote.StreamCommand(ctx, task.command, progressWriter{destination})
-		})
+		snapshot, reuse := available[checkpoint.Snapshots[task.filename]]
+		reuse = reuse && containsTag(snapshot.Tags, "item:"+task.item.ID) && containsTag(snapshot.Tags, "kind:"+task.kind)
+		if reuse {
+			matches := false
+			for _, name := range snapshot.Paths { if strings.TrimPrefix(name, "/") == task.filename { matches = true } }
+			reuse = matches
+		}
+		var err error
+		if !reuse {
+			snapshot, err = resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
+				return remote.StreamCommand(ctx, task.command, progressWriter{destination})
+			})
+		}
 		if err != nil {
-			return result, fmt.Errorf("backup %q failed after %d of %d streams: %w",
-				task.item.Name, result.CompletedItems, result.TotalItems, err)
+			if ctx.Err() != nil { return result, ctx.Err() }
+			taskErrors = append(taskErrors, fmt.Sprintf("%s: %v", backupTaskProgressName(task), err))
+			continue
 		}
 
+		checkpoint.Snapshots[task.filename] = snapshot.ID
+		if err := s.store.SaveBackupCheckpoint(profile.ID, checkpoint); err != nil { return result, err }
 		itemResult := model.BackupItemResult{
 			ItemID:          task.item.ID,
 			Name:            task.item.Name,
@@ -394,6 +472,9 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 			SnapshotID:          snapshot.ID,
 		})
 	}
+	if len(taskErrors) > 0 {
+		return result, fmt.Errorf("partial backup: %d of %d tasks saved; %s", result.CompletedItems, result.TotalItems, strings.Join(taskErrors, "; "))
+	}
 	result.CompletedAt = time.Now().UTC()
 	manifest.CompletedAt = result.CompletedAt
 	manifestData, err := json.MarshalIndent(manifest, "", "  ")
@@ -423,6 +504,7 @@ func (s *AppService) runBackup(serverID, profileID string) (model.BackupRunResul
 		return result, fmt.Errorf("backup data streams completed, but run manifest was not saved: %w", err)
 	}
 	result.ManifestSnapshotID = manifestSnapshot.ID
+	if err := s.store.DeleteBackupCheckpoint(profile.ID); err != nil { return result, fmt.Errorf("backup saved but checkpoint cleanup failed: %w", err) }
 	if profile.Retention.Enabled {
 		retentionStarted := time.Now().UTC()
 		retentionArgs, retentionErr := retentionArgs(profile.Retention)

@@ -1,7 +1,10 @@
 package backup
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -140,9 +143,9 @@ func TestBuildMySQLGlobalsCommandExportsNonSystemAccounts(t *testing.T) {
 		"DROP USER IF EXISTS",
 		"debian-sys-maint",
 		"mariadb.sys",
-		`users=$("$client" --batch --skip-column-names -e `,
-		`create=$("$client" --batch --skip-column-names -e "SHOW CREATE USER $user@$host")`,
-		`grants=$("$client" --batch --skip-column-names -e "SHOW GRANTS FOR $user@$host")`,
+		`users=$("$client" --batch --raw --skip-column-names -e `,
+		`create=$("$client" --batch --raw --skip-column-names -e "SHOW CREATE USER $account")`,
+		`grants=$("$client" --batch --raw --skip-column-names -e "SHOW GRANTS FOR $account")`,
 		`printf '%s\n' "$create"`,
 		"done <<EOF\n$users\nEOF",
 	} {
@@ -185,4 +188,27 @@ func TestBuildSourceAndDatabaseSizeCommands(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if !strings.Contains(postgres, "pg_database_size(datname)") { t.Fatalf("unexpected PostgreSQL size command: %s", postgres) }
 	if _, err := BuildDatabaseDumpCheckCommand("unknown"); err == nil { t.Fatal("expected unsupported database engine error") }
+}
+
+func TestMySQLGlobalsExecutesAccountQueries(t *testing.T) {
+	if runtime.GOOS == "windows" { t.Skip("requires POSIX shell") }
+	bash, err := exec.LookPath("bash")
+	if err != nil { t.Skip("bash unavailable") }
+	dir := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"case \"$*\" in *'--raw'*) ;; *) exit 2;; esac\n" +
+		"for arg do query=$arg; done\n" +
+		"case \"$query\" in\n" +
+		"*'FROM mysql.user'*) printf \"'ogp_svg4'@'localhost'\\n\";;\n" +
+		"\"SHOW CREATE USER 'ogp_svg4'@'localhost'\") printf \"user\\tCREATE USER 'ogp_svg4'@'localhost'\\n\";;\n" +
+		"\"SHOW GRANTS FOR 'ogp_svg4'@'localhost'\") printf \"GRANT USAGE ON *.* TO 'ogp_svg4'@'localhost'\\n\";;\n" +
+		"*) echo \"unexpected query: $query\" >&2; exit 3;; esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "mariadb"), []byte(script), 0700); err != nil { t.Fatal(err) }
+	cmd := exec.Command(bash, "-c", BuildMySQLGlobalsCommand())
+	cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	if err != nil { t.Fatalf("%v: %s", err, out) }
+	for _, want := range []string{"DROP USER IF EXISTS 'ogp_svg4'@'localhost';", "CREATE USER 'ogp_svg4'@'localhost';", "GRANT USAGE ON *.* TO 'ogp_svg4'@'localhost';"} {
+		if !strings.Contains(string(out), want) { t.Fatalf("missing %q in %s", want, out) }
+	}
 }

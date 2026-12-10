@@ -39,7 +39,7 @@ func New() (*AppService, error) {
 func (s *AppService) GetAppInfo() model.AppInfo {
 	return model.AppInfo{
 		Name:    "VPS Backup",
-		Version: "0.4.0",
+		Version: "0.4.2",
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}
@@ -475,7 +475,7 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 	if input.Schedule.Enabled {
 		if _, err := time.Parse("15:04", input.Schedule.Time); err != nil { return model.Profile{}, fmt.Errorf("schedule time must use HH:MM format") }
 		switch input.Schedule.Frequency {
-		case "daily":
+		case "daily", "weekdays", "three-times-weekly":
 		case "weekly":
 			if input.Schedule.Weekday < 0 || input.Schedule.Weekday > 6 { return model.Profile{}, fmt.Errorf("schedule weekday must be between 0 and 6") }
 		case "monthly":

@@ -270,6 +270,7 @@ type BackupProgress struct {
 	ProfileID   string `json:"profileId"`
 	Stage       string `json:"stage"`
 	CurrentItem string `json:"currentItem,omitempty"`
+	CurrentTask int `json:"currentTask"`
 	Completed   int    `json:"completed"`
 	Total       int    `json:"total"`
 	Bytes       int64  `json:"bytes"`
@@ -370,4 +371,11 @@ type RestoreConflictReport struct {
 	Items []RestoreConflict `json:"items"`
 	Conflicts int `json:"conflicts"`
 	Warnings int `json:"warnings"`
+}
+
+type BackupCheckpoint struct {
+	Fingerprint string `json:"fingerprint"`
+	RunID string `json:"runId"`
+	StartedAt time.Time `json:"startedAt"`
+	Snapshots map[string]string `json:"snapshots"`
 }

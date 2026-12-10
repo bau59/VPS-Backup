@@ -68,6 +68,10 @@ func (s *AppService) RestoreBackupItems(serverID, profileID, manifestSnapshotID 
 func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID string, itemIDs []string, overrides []model.RestoreOverride) (model.RestoreRunResult, error) {
 	if !backupRunMu.TryLock() { return model.RestoreRunResult{}, fmt.Errorf("another backup or restore operation is already running") }
 	defer backupRunMu.Unlock()
+	unlockOperation, lockErr := s.store.AcquireOperationLock()
+	if lockErr != nil { return model.RestoreRunResult{}, lockErr }
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil { return model.RestoreRunResult{}, err }
 
 	ctx, cancel := context.WithCancel(context.Background())
 	restoreCancelMu.Lock()

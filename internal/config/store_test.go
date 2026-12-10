@@ -116,3 +116,40 @@ func TestStoreUpdatesMergeAcrossInstances(t *testing.T) {
 	if len(operations) != 2 { t.Fatalf("operation count = %d, want 2",len(operations)) }
 	if operations[0].ID != "second" || operations[1].ID != "first" { t.Fatalf("operation order = %#v",operations) }
 }
+
+func TestBackupCheckpointSurvivesReopenAndOtherWrites(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "config.json")
+	first, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	second, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	checkpoint := model.BackupCheckpoint{RunID:"run1",Fingerprint:"plan1",StartedAt:time.Now().UTC(),Snapshots:map[string]string{"items/db.sql":"snapshot1"}}
+	if err := first.SaveBackupCheckpoint("profile",checkpoint); err != nil { t.Fatal(err) }
+	if err := second.AppendOperation(model.OperationLog{ID:"op1"}); err != nil { t.Fatal(err) }
+	reopened, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	got := reopened.Snapshot().PendingBackups["profile"]
+	if got.RunID != checkpoint.RunID || got.Fingerprint != checkpoint.Fingerprint || got.Snapshots["items/db.sql"] != "snapshot1" { t.Fatalf("checkpoint lost: %#v",got) }
+	if err := reopened.DeleteBackupCheckpoint("profile"); err != nil { t.Fatal(err) }
+	if err := first.Reload(); err != nil { t.Fatal(err) }
+	if _, ok := first.Snapshot().PendingBackups["profile"]; ok { t.Fatal("checkpoint not deleted") }
+}
+
+func TestOperationLockExcludesAnotherStore(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "config.json")
+	a, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	b, err := OpenAt(filename)
+	if err != nil { t.Fatal(err) }
+	unlock, err := a.AcquireOperationLock()
+	if err != nil { t.Fatal(err) }
+	if other, err := b.AcquireOperationLock(); err == nil {
+		other()
+		unlock()
+		t.Fatal("second operation acquired the same lock")
+	}
+	unlock()
+	unlock, err = b.AcquireOperationLock()
+	if err != nil { t.Fatal(err) }
+	unlock()
+}
