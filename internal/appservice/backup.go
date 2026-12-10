@@ -1012,6 +1012,15 @@ func backupRemoteFilesystemTask(
 			forward, forwardErr := remote.ForwardLocal(ctx, localRESTAddress)
 			if forwardErr != nil {
 				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(forwardErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(forwardErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: forwardErr, retryAttempted: attempt > 1}
+				}
 				return restic.Snapshot{}, fmt.Errorf("open reverse SSH tunnel to local Restic repository: %w", forwardErr)
 			}
 			credentialDirectory := path.Join(remoteHome, ".cache", "vps-backup", "credentials")
@@ -1019,12 +1028,30 @@ func backupRemoteFilesystemTask(
 			if mkdirErr != nil {
 				_ = forward.Close()
 				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(mkdirErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(mkdirErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: mkdirErr, retryAttempted: attempt > 1}
+				}
 				return restic.Snapshot{}, fmt.Errorf("prepare temporary Restic credentials directory: %w", mkdirErr)
 			}
 			passwordFile := path.Join(credentialDirectory, "restic-"+uuid.NewString()+".password")
 			if uploadErr := remote.UploadFile(ctx, passwordFile, []byte(password), 0600); uploadErr != nil {
 				_ = forward.Close()
 				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(uploadErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(uploadErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: uploadErr, retryAttempted: attempt > 1}
+				}
 				return restic.Snapshot{}, fmt.Errorf("upload temporary Restic repository password: %w", uploadErr)
 			}
 			repositoryURL := "rest:http://" + forward.RemoteAddress() + "/"
@@ -1086,18 +1113,26 @@ func backupRemoteFilesystemTask(
 			}
 		}
 
-		progressMu.Lock()
-		backupProgress.Stage = "Повторное подключение SSH (попытка 2/2)"
-		progressMu.Unlock()
-		retryDelay := time.NewTimer(time.Second)
-		select {
-		case <-ctx.Done():
-			retryDelay.Stop()
-			return restic.Snapshot{}, ctx.Err()
-		case <-retryDelay.C:
+		if err := waitForBackupRetry(ctx); err != nil {
+			return restic.Snapshot{}, err
 		}
 	}
 	return restic.Snapshot{}, fmt.Errorf("remote Restic backup retry limit was exceeded")
+}
+
+
+func waitForBackupRetry(ctx context.Context) error {
+	progressMu.Lock()
+	backupProgress.Stage = "Повторное подключение SSH (попытка 2/2)"
+	progressMu.Unlock()
+	retryDelay := time.NewTimer(time.Second)
+	defer retryDelay.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-retryDelay.C:
+		return nil
+	}
 }
 
 func latestSnapshotWithTags(snapshots []restic.Snapshot, requiredTags []string) (restic.Snapshot, bool) {
