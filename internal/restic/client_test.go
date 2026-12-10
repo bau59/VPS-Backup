@@ -37,11 +37,11 @@ func TestBackupOutputReportsProgressAndAddedBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(statuses) != 2 || statuses[0].BytesDone != 512 || statuses[0].TotalBytes != 1024 || statuses[1].DataAdded != 128 {
-		t.Fatalf("unexpected backup status events: %#v", statuses)
-	}
 	if _, err := writer.Snapshot(); err != nil {
 		t.Fatal(err)
+	}
+	if len(statuses) != 2 || statuses[0].BytesDone != 512 || statuses[0].TotalBytes != 1024 || statuses[1].DataAdded != 128 {
+		t.Fatalf("unexpected backup status events: %#v", statuses)
 	}
 }
 
