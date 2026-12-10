@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.3
+
+- Add an Open Go Panel migration flow to restore a backup onto a different target VPS.
+- Restore selected file and database streams independently, with per-file destination paths and per-database target names.
+- Restore Open Go Panel configuration data selectively with rollback copies; do not overwrite OS, SSH, firewall, users, PHP, systemd, Docker, Caddy or Nginx configuration.
+- Require Open Go Panel and the selected database engines to be installed and available on the target VPS before restore.
+- Exclude unrelated system archives from the Open Go Panel migration flow.
+- Keep database dumps independently selectable even when they belong to the same backup profile item.
+
 ## 0.4.2
 
 - Fix MySQL/MariaDB account export by reading complete SQL-quoted account names in raw client mode; validate account export before database streams.
