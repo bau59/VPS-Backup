@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -46,6 +47,22 @@ type backupTask struct {
 type resolvedDatabase struct {
 	name   string
 	engine string
+}
+
+type backupConnectionError struct {
+	err            error
+	retryAttempted bool
+}
+
+func (e *backupConnectionError) Error() string {
+	if e.retryAttempted {
+		return fmt.Sprintf("SSH reconnect attempt failed: %v", e.err)
+	}
+	return fmt.Sprintf("SSH connection failed: %v", e.err)
+}
+
+func (e *backupConnectionError) Unwrap() error {
+	return e.err
 }
 
 func (s *AppService) GetProfileRepositoryStatus(profileID string) (model.ProfileRepositoryStatus, error) {
@@ -356,6 +373,9 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 			}
 		}
 	}
+	// Discovery and preflight are complete; stream tasks use their own SSH connections.
+	_ = remote.Close()
+
 	// Only reuse snapshots from an identical source, destination and task plan.
 	fingerprintData, err := json.Marshal([]any{profile.ID, profile.ServerID, profile.StoragePath, profile.Items, profile.ExcludePatterns, server.Host, server.Port, server.Username, server.HostKeyFingerprint})
 	if err != nil { return result, err }
@@ -427,12 +447,14 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		}
 		var err error
 		if !reuse {
-			snapshot, err = resticClient.BackupStream(ctx, task.filename, snapshotHost, tags, func(destination io.Writer) error {
-				return remote.StreamCommand(ctx, task.command, progressWriter{destination})
-			})
+			snapshot, err = backupTaskStream(ctx, resticClient, sshConfig, task.filename, snapshotHost, tags, task.command)
 		}
 		if err != nil {
 			if ctx.Err() != nil { return result, ctx.Err() }
+			var connectionErr *backupConnectionError
+			if errors.As(err, &connectionErr) {
+				return result, fmt.Errorf("%s: %w; remaining backup tasks were stopped", backupTaskProgressName(task), err)
+			}
 			taskErrors = append(taskErrors, fmt.Sprintf("%s: %v", backupTaskProgressName(task), err))
 			continue
 		}
@@ -763,6 +785,63 @@ func backupTaskProgressName(task backupTask) string {
 		return name + " / " + task.databaseName
 	}
 	return name
+}
+
+
+func backupTaskStream(
+	ctx context.Context,
+	resticClient *restic.Client,
+	sshConfig sshclient.Config,
+	filename string,
+	host string,
+	tags []string,
+	command string,
+) (restic.Snapshot, error) {
+	const maxAttempts = 2
+
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return restic.Snapshot{}, err
+		}
+
+		remote, _, err := sshclient.Dial(sshConfig)
+		if err != nil {
+			if attempt == maxAttempts || !sshclient.IsRetryableTransportError(err) {
+				return restic.Snapshot{}, &backupConnectionError{err: err, retryAttempted: attempt > 1}
+			}
+		} else {
+			snapshot, backupErr := resticClient.BackupStream(ctx, filename, host, tags, func(destination io.Writer) error {
+				return remote.StreamCommand(ctx, command, progressWriter{destination})
+			})
+			_ = remote.Close()
+			if backupErr == nil {
+				return snapshot, nil
+			}
+			if ctx.Err() != nil {
+				return restic.Snapshot{}, ctx.Err()
+			}
+			if !sshclient.IsRetryableTransportError(backupErr) {
+				return restic.Snapshot{}, backupErr
+			}
+			if attempt == maxAttempts {
+				return restic.Snapshot{}, &backupConnectionError{err: backupErr, retryAttempted: true}
+			}
+		}
+
+		progressMu.Lock()
+		backupProgress.Stage = "Повторное подключение SSH (попытка 2/2)"
+		progressMu.Unlock()
+
+		retryDelay := time.NewTimer(time.Second)
+		select {
+		case <-ctx.Done():
+			retryDelay.Stop()
+			return restic.Snapshot{}, ctx.Err()
+		case <-retryDelay.C:
+		}
+	}
+
+	return restic.Snapshot{}, fmt.Errorf("SSH backup stream retry limit was exceeded")
 }
 
 func firstNonEmpty(values ...string) string {

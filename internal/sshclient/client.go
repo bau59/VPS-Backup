@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -55,6 +56,41 @@ type HostKeyError struct {
 	Changed     bool
 }
 
+
+type TransportError struct {
+	Operation string
+	Err       error
+}
+
+func (e *TransportError) Error() string {
+	return fmt.Sprintf("SSH transport failure during %s: %v", e.Operation, e.Err)
+}
+
+func (e *TransportError) Unwrap() error {
+	return e.Err
+}
+
+func IsRetryableTransportError(err error) bool {
+	var transportErr *TransportError
+	return errors.As(err, &transportErr)
+}
+
+func wrapTransportError(operation string, err error) error {
+	if isTransportFailure(err) {
+		return &TransportError{Operation: operation, Err: err}
+	}
+	return fmt.Errorf("%s: %w", operation, err)
+}
+
+func isTransportFailure(err error) bool {
+	var networkErr net.Error
+	if errors.As(err, &networkErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var missingExitStatus *ssh.ExitMissingError
+	return errors.As(err, &missingExitStatus)
+}
+
 func (e *HostKeyError) Error() string {
 	if e.Changed {
 		return "SSH host key changed; verify the server before accepting the new fingerprint"
@@ -96,7 +132,7 @@ func Dial(cfg Config) (*Client, string, error) {
 	address := net.JoinHostPort(host, strconv.Itoa(cfg.Port))
 	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).Dial("tcp", address)
 	if err != nil {
-		return nil, "", fmt.Errorf("connect to %s: %w", address, err)
+		return nil, "", wrapTransportError("connect to "+address, err)
 	}
 
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
@@ -114,7 +150,7 @@ func Dial(cfg Config) (*Client, string, error) {
 				Changed:     cfg.HostKeyFingerprint != "",
 			}
 		}
-		return nil, observedFingerprint, fmt.Errorf("SSH handshake: %w", err)
+		return nil, observedFingerprint, wrapTransportError("SSH handshake", err)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		sshConn.Close()
@@ -322,7 +358,7 @@ func (c *Client) StreamCommand(ctx context.Context, command string, destination 
 
 	session, err := c.client.NewSession()
 	if err != nil {
-		return fmt.Errorf("open SSH stream session: %w", err)
+		return wrapTransportError("open SSH stream session", err)
 	}
 	defer session.Close()
 
@@ -334,7 +370,7 @@ func (c *Client) StreamCommand(ctx context.Context, command string, destination 
 	session.Stderr = &stderr
 
 	if err := session.Start(command); err != nil {
-		return fmt.Errorf("start remote stream command: %w", err)
+		return wrapTransportError("start remote stream command", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() {
 		_ = session.Close()
@@ -351,9 +387,12 @@ func (c *Client) StreamCommand(ctx context.Context, command string, destination 
 		return err
 	}
 	if copyErr != nil {
-		return fmt.Errorf("copy remote command stream: %w", copyErr)
+		return wrapTransportError("copy remote command stream", copyErr)
 	}
 	if waitErr != nil {
+		if isTransportFailure(waitErr) {
+			return wrapTransportError("wait for remote stream command", waitErr)
+		}
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			return fmt.Errorf("remote stream command failed: %w", waitErr)
