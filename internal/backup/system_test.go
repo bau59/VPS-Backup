@@ -100,6 +100,42 @@ func TestBuildSQLiteDumpCommandRejectsRelativePath(t *testing.T) {
 	}
 }
 
+func TestSystemStreamsExposeResticSourcePathsAndExcludes(t *testing.T) {
+	caddy, err := BuildSystemComponentStreams(model.SystemComponentCaddy, []string{"*.log"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(caddy) != 1 || len(caddy[0].SourcePaths) != 2 || !caddy[0].RequiresRoot {
+		t.Fatalf("unexpected Caddy source definition: %#v", caddy)
+	}
+	if len(caddy[0].ExcludePatterns) != 1 || caddy[0].ExcludePatterns[0] != "*.log" {
+		t.Fatalf("user exclude patterns were not preserved: %#v", caddy[0].ExcludePatterns)
+	}
+
+	server, err := BuildSystemComponentStreams(model.SystemComponentServerFiles, []string{"*.log"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(server) != 1 || len(server[0].SourcePaths) != 1 || server[0].SourcePaths[0] != "/" {
+		t.Fatalf("unexpected full-server source definition: %#v", server)
+	}
+	if server[0].ExcludePatterns[0] != "*.log" {
+		t.Fatalf("full-server source changed the user exclude pattern: %#v", server[0].ExcludePatterns)
+	}
+	if !containsPattern(server[0].ExcludePatterns, "/proc") || !containsPattern(server[0].ExcludePatterns, "/var/lib/mysql") {
+		t.Fatalf("full-server system exclusions are missing: %#v", server[0].ExcludePatterns)
+	}
+}
+
+func containsPattern(patterns []string, expected string) bool {
+	for _, pattern := range patterns {
+		if pattern == expected {
+			return true
+		}
+	}
+	return false
+}
+
 func TestBuildSystemComponentStreamsRejectsUnknownComponent(t *testing.T) {
 	if _, err := BuildSystemComponentStreams("unknown", nil); err == nil {
 		t.Fatal("expected unsupported component error")
