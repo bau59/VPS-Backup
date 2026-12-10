@@ -14,6 +14,7 @@ import (
 
 	"github.com/bau59/vps-backup/internal/config"
 	"github.com/bau59/vps-backup/internal/model"
+	"github.com/bau59/vps-backup/internal/restic"
 	"github.com/bau59/vps-backup/internal/securestore"
 	"github.com/bau59/vps-backup/internal/sshclient"
 	"github.com/google/uuid"
