@@ -4,6 +4,289 @@ import "./style.css";
 
 window.Alpine = Alpine;
 
+let customSelectSequence = 0;
+
+Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }) => {
+  if (!(el instanceof HTMLSelectElement)) return;
+
+  const id = "vps-select-" + (++customSelectSequence);
+  const wrapper = document.createElement("span");
+  wrapper.className = "custom-select";
+  el.parentNode.insertBefore(wrapper, el);
+  wrapper.appendChild(el);
+
+  el.classList.add("custom-select-native");
+  el.setAttribute("aria-hidden", "true");
+  el.tabIndex = -1;
+
+  const trigger = document.createElement("span");
+  trigger.className = "custom-select-trigger";
+  trigger.tabIndex = el.disabled ? -1 : 0;
+  trigger.setAttribute("role", "combobox");
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-controls", id + "-listbox");
+  const fieldLabel = el.closest(".field")?.querySelector(":scope > span")?.textContent?.trim();
+  trigger.setAttribute("aria-label", fieldLabel || el.getAttribute("aria-label") || "Выбор значения");
+
+  const value = document.createElement("span");
+  value.className = "custom-select-value";
+  const chevron = document.createElement("span");
+  chevron.className = "custom-select-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  trigger.append(value, chevron);
+  wrapper.appendChild(trigger);
+
+  const menu = document.createElement("div");
+  menu.className = "custom-select-menu";
+  menu.id = id + "-listbox";
+  menu.setAttribute("role", "listbox");
+  menu.hidden = true;
+  document.body.appendChild(menu);
+
+  let optionButtons = [];
+  let activeIndex = -1;
+  let isOpen = false;
+  let typeahead = "";
+  let typeaheadTimer = null;
+
+  const options = () => Array.from(el.options);
+  const selectedIndex = () => options().findIndex(option => option.value === el.value);
+
+  function syncSelected() {
+    const currentOptions = options();
+    const selected = currentOptions.find(option => option.value === el.value);
+    value.textContent = selected?.label || selected?.textContent?.trim() || "Выберите значение";
+    value.classList.toggle("is-placeholder", !selected || selected.value === "");
+    optionButtons.forEach((button, index) => {
+      const option = currentOptions[index];
+      const isSelected = Boolean(option && option.value === el.value);
+      button.setAttribute("aria-selected", String(isSelected));
+      button.classList.toggle("is-selected", isSelected);
+    });
+    trigger.setAttribute("aria-disabled", String(el.disabled));
+    trigger.tabIndex = el.disabled ? -1 : 0;
+    wrapper.classList.toggle("is-disabled", el.disabled);
+  }
+
+  function syncOptions() {
+    const fragment = document.createDocumentFragment();
+    optionButtons = options().map((option, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "custom-select-option";
+      button.id = id + "-option-" + index;
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(option.value === el.value));
+      button.disabled = option.disabled;
+      button.textContent = option.label || option.textContent.trim();
+      button.addEventListener("pointerenter", () => setActive(index));
+      button.addEventListener("click", () => choose(index));
+      fragment.appendChild(button);
+      return button;
+    });
+    menu.replaceChildren(fragment);
+    syncSelected();
+    if (isOpen) {
+      activeIndex = selectedIndex();
+      setActive(activeIndex >= 0 ? activeIndex : firstEnabledIndex());
+      positionMenu();
+    }
+  }
+
+  function firstEnabledIndex() {
+    return options().findIndex(option => !option.disabled);
+  }
+
+  function lastEnabledIndex() {
+    const currentOptions = options();
+    for (let index = currentOptions.length - 1; index >= 0; index--) {
+      if (!currentOptions[index].disabled) return index;
+    }
+    return -1;
+  }
+
+  function setActive(index) {
+    const currentOptions = options();
+    if (index < 0 || index >= currentOptions.length || currentOptions[index].disabled) return;
+    activeIndex = index;
+    optionButtons.forEach((button, buttonIndex) => {
+      button.classList.toggle("is-active", buttonIndex === activeIndex);
+    });
+    trigger.setAttribute("aria-activedescendant", id + "-option-" + activeIndex);
+    optionButtons[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function positionMenu() {
+    if (!isOpen) return;
+    const rect = trigger.getBoundingClientRect();
+    const viewportPadding = 12;
+    const maxHeight = Math.max(120, window.innerHeight - viewportPadding * 2);
+    menu.style.maxHeight = Math.min(260, maxHeight) + "px";
+    menu.style.width = rect.width + "px";
+    menu.style.left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - rect.width - viewportPadding)) + "px";
+    const menuHeight = Math.min(menu.scrollHeight || 220, 260);
+    const below = window.innerHeight - rect.bottom - viewportPadding;
+    const above = rect.top - viewportPadding;
+    const placeAbove = below < Math.min(menuHeight, 180) && above > below;
+    menu.style.top = (placeAbove
+      ? Math.max(viewportPadding, rect.top - menuHeight - 6)
+      : Math.min(window.innerHeight - menuHeight - viewportPadding, rect.bottom + 6)) + "px";
+  }
+
+  function open() {
+    if (el.disabled || isOpen) return;
+    syncOptions();
+    isOpen = true;
+    menu.hidden = false;
+    wrapper.classList.add("is-open");
+    trigger.setAttribute("aria-expanded", "true");
+    activeIndex = selectedIndex();
+    if (activeIndex < 0 || options()[activeIndex]?.disabled) activeIndex = firstEnabledIndex();
+    setActive(activeIndex);
+    positionMenu();
+  }
+
+  function close(restoreFocus = false) {
+    if (!isOpen) return;
+    isOpen = false;
+    menu.hidden = true;
+    wrapper.classList.remove("is-open");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-activedescendant");
+    optionButtons.forEach(button => button.classList.remove("is-active"));
+    activeIndex = -1;
+    if (restoreFocus && !el.disabled) trigger.focus();
+  }
+
+  function choose(index) {
+    const option = options()[index];
+    if (!option || option.disabled || el.disabled) return;
+    el.value = option.value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    syncSelected();
+    close(true);
+  }
+
+  function moveActive(direction) {
+    const currentOptions = options();
+    if (!currentOptions.length) return;
+    let index = activeIndex;
+    for (let step = 0; step < currentOptions.length; step++) {
+      index = (index + direction + currentOptions.length) % currentOptions.length;
+      if (!currentOptions[index].disabled) {
+        setActive(index);
+        return;
+      }
+    }
+  }
+
+  function onKeydown(event) {
+    if (el.disabled) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen) open();
+      else moveActive(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!isOpen) open();
+      else if (activeIndex >= 0) choose(activeIndex);
+      return;
+    }
+    if (event.key === "Escape") {
+      if (isOpen) {
+        event.preventDefault();
+        close(true);
+      }
+      return;
+    }
+    if (event.key === "Home" && isOpen) {
+      event.preventDefault();
+      setActive(firstEnabledIndex());
+      return;
+    }
+    if (event.key === "End" && isOpen) {
+      event.preventDefault();
+      setActive(lastEnabledIndex());
+      return;
+    }
+    if (event.key === "Tab") {
+      close();
+      return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      typeahead += event.key.toLocaleLowerCase();
+      window.clearTimeout(typeaheadTimer);
+      typeaheadTimer = window.setTimeout(() => { typeahead = ""; }, 650);
+      const currentOptions = options();
+      const start = Math.max(0, selectedIndex() + 1);
+      const ordered = currentOptions.map((option, index) => ({ option, index }))
+        .slice(start).concat(currentOptions.map((option, index) => ({ option, index })).slice(0, start));
+      const match = ordered.find(item => !item.option.disabled &&
+        (item.option.label || item.option.textContent).trim().toLocaleLowerCase().startsWith(typeahead));
+      if (match) {
+        if (!isOpen) open();
+        setActive(match.index);
+      }
+    }
+  }
+
+  function onTriggerClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (isOpen) close();
+    else open();
+  }
+
+  function onOutsidePointer(event) {
+    if (!wrapper.contains(event.target) && !menu.contains(event.target)) close();
+  }
+
+  function onInvalid(event) {
+    event.preventDefault();
+    open();
+    trigger.focus();
+  }
+
+  trigger.addEventListener("click", onTriggerClick);
+  trigger.addEventListener("keydown", onKeydown);
+  el.addEventListener("change", syncSelected);
+  el.addEventListener("invalid", onInvalid);
+  document.addEventListener("pointerdown", onOutsidePointer, true);
+  document.addEventListener("scroll", positionMenu, true);
+  window.addEventListener("resize", positionMenu);
+
+  const observer = new MutationObserver(syncOptions);
+  observer.observe(el, { childList: true, subtree: true, characterData: true, attributes: true });
+  effect(() => {
+    const modelValue = evaluate(expression);
+    if (modelValue !== undefined && modelValue !== null) {
+      const nextValue = String(modelValue);
+      if (el.value !== nextValue && options().some(option => option.value === nextValue)) {
+        el.value = nextValue;
+      }
+    }
+    syncSelected();
+  });
+  syncOptions();
+
+  cleanup(() => {
+    observer.disconnect();
+    window.clearTimeout(typeaheadTimer);
+    trigger.removeEventListener("click", onTriggerClick);
+    trigger.removeEventListener("keydown", onKeydown);
+    el.removeEventListener("change", syncSelected);
+    el.removeEventListener("invalid", onInvalid);
+    document.removeEventListener("pointerdown", onOutsidePointer, true);
+    document.removeEventListener("scroll", positionMenu, true);
+    window.removeEventListener("resize", positionMenu);
+    menu.remove();
+  });
+});
+
+
 Alpine.data("app", () => ({
   view: "servers",
   loading: false,
