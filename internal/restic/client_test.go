@@ -119,6 +119,13 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	if string(payload) != "streamed backup payload" {
 		t.Fatalf("Dump() payload = %q", payload)
 	}
+
+	if _, err := client.Forget(context.Background(), "--keep-last", "1"); err != nil {
+		t.Fatalf("Forget() with retry-lock error = %v", err)
+	}
+	if err := client.Prune(context.Background()); err != nil {
+		t.Fatalf("Prune() with retry-lock error = %v", err)
+	}
 }
 
 func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
@@ -207,6 +214,34 @@ func TestParseForgetSummaryGroups(t *testing.T) {
 
 func TestParseForgetSummaryRejectsInvalidJSON(t *testing.T) {
 	if _, err := ParseForgetSummary([]byte("not json")); err == nil { t.Fatal("expected invalid JSON error") }
+}
+
+func TestRetentionCommandArgsRetryRepositoryLock(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		command string
+		args    []string
+		want    []string
+	}{
+		{
+			name: "forget",
+			command: "forget",
+			args: []string{"--json", "--keep-last", "5"},
+			want: []string{"--retry-lock", "30m", "forget", "--json", "--keep-last", "5"},
+		},
+		{
+			name: "prune",
+			command: "prune",
+			want: []string{"--retry-lock", "30m", "prune"},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := retentionCommandArgs(testCase.command, testCase.args...)
+			if strings.Join(got, " ") != strings.Join(testCase.want, " ") {
+				t.Fatalf("retentionCommandArgs() = %q, want %q", got, testCase.want)
+			}
+		})
+	}
 }
 
 func TestCheckReadDataSubsetValidation(t *testing.T) {
