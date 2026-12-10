@@ -92,6 +92,9 @@ type ConnectionResult struct {
 	OperatingSystem    string `json:"operatingSystem,omitempty"`
 	Architecture       string `json:"architecture,omitempty"`
 	UID                string `json:"uid,omitempty"`
+	ResticInstalled    bool   `json:"resticInstalled"`
+	ResticVersion      string `json:"resticVersion,omitempty"`
+	ResticPath         string `json:"resticPath,omitempty"`
 	Message            string `json:"message"`
 }
 
@@ -246,6 +249,7 @@ type BackupManifestItem struct {
 	RestorePath         string `json:"restorePath,omitempty"`
 	Filename            string `json:"filename,omitempty"`
 	SourceIsDir         bool   `json:"sourceIsDir,omitempty"`
+	SourceFormat        string `json:"sourceFormat,omitempty"`
 	SystemComponent     string `json:"systemComponent,omitempty"`
 	DatabaseEngine      string `json:"databaseEngine,omitempty"`
 	DatabaseName        string `json:"databaseName,omitempty"`
@@ -267,13 +271,16 @@ type BackupDiscovery struct {
 }
 
 type BackupProgress struct {
-	ProfileID   string `json:"profileId"`
-	Stage       string `json:"stage"`
-	CurrentItem string `json:"currentItem,omitempty"`
-	CurrentTask int `json:"currentTask"`
-	Completed   int    `json:"completed"`
-	Total       int    `json:"total"`
-	Bytes       int64  `json:"bytes"`
+	ProfileID      string `json:"profileId"`
+	Stage          string `json:"stage"`
+	CurrentItem    string `json:"currentItem,omitempty"`
+	CurrentTask    int    `json:"currentTask"`
+	Completed      int    `json:"completed"`
+	Total          int    `json:"total"`
+	Bytes          int64  `json:"bytes"`
+	ProcessedBytes int64  `json:"processedBytes"`
+	TotalBytes     int64  `json:"totalBytes"`
+	AddedBytes     int64  `json:"addedBytes"`
 }
 
 type RetentionPolicy struct {

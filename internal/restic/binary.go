@@ -30,6 +30,22 @@ func BinaryPath() (string, error) {
 	return binaryPath, binaryErr
 }
 
+func BundledVersion() string {
+	return bundledVersion
+}
+
+func RemoteLinuxBinaryPath(architecture string) (string, error) {
+	if architecture != "amd64" && architecture != "arm64" {
+		return "", fmt.Errorf("unsupported Linux architecture %q", architecture)
+	}
+	filename := "restic-linux-" + architecture
+	data, err := embeddedBinaries.ReadFile("bin/remote/linux-" + architecture + "/restic")
+	if err != nil {
+		return "", fmt.Errorf("read embedded Restic for linux/%s: %w", architecture, err)
+	}
+	return extractEmbeddedBinary(filename, data)
+}
+
 func resolveBinary() (string, error) {
 	filename := "restic"
 	if runtime.GOOS == "windows" {
