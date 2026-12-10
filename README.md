@@ -18,7 +18,8 @@ Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 - Tailwind CSS 4
 - Vite
 - SSH / SFTP
-- Restic 0.20.0 is bundled into each platform build and checksum-verified during CI
+- Restic 0.20.0 is bundled for local repository operations and for remote Linux source hosts; all binaries are checksum-verified during CI
+- rest-server 0.15.0 is bundled for the local platform and verified against the official release SHA256SUMS
 
 ## Current scope
 
@@ -35,7 +36,9 @@ The application includes:
 - Typed profile items for remote files/directories, individual databases and server components, each with an explicit restore destination where applicable.
 - Presets for full VPS recovery and Open Go Panel migration, including database discovery, Caddy/Nginx, users, system configuration, systemd, cron, Docker, SSH and firewall components.
 - Legacy profile paths and target categories are converted to typed items when loaded.
-- Stream remote file archives and MySQL/MariaDB/PostgreSQL exports over the existing pinned SSH connection directly into Restic stdin; failed remote commands abort the Restic stream.
+- Incremental file and system-component backups: the Mac orchestrates a Restic client running on the source VPS, while a loopback-only REST server on the Mac writes directly into the local primary repository through a reverse SSH tunnel. Restic reads only files changed since the selected parent snapshot and stores only new unique data blocks.
+- The app offers to install its managed Restic binary into the SSH user's home directory when it is missing. Installation requires an explicit button click and does not replace system packages.
+- MySQL/MariaDB/PostgreSQL exports still use the existing SSH-to-Mac stream implementation; database incrementality is a separate next-stage task.
 - One Restic snapshot per backup item, grouped by profile/server/run tags, plus a completion manifest snapshot containing original sources, restore destinations and item snapshot IDs.
 - Local Restic repository initialization and unlock, with passwords stored in the OS keyring.
 - Preflight checks for SSH access, source existence/readability, database dump tools, root privileges, Restic state, estimated source size and free local storage.
@@ -48,7 +51,9 @@ The application includes:
 - Native Windows/macOS application icons and a Linux window icon generated from one source artwork.
 - GitHub Actions builds for Windows, Linux x64/ARM64, macOS Intel and Apple Silicon.
 
-Backup execution streams remote file archives and MySQL/MariaDB/PostgreSQL exports over the pinned SSH connection directly into Restic stdin; no SQL dump files are written to the VPS. Each item gets its own snapshot and each completed run gets a manifest snapshot. A failed or interrupted run is not presented as complete. MySQL/MariaDB exports use single-transaction mode, which provides a consistent point-in-time dump for InnoDB tables; non-transactional tables do not receive that guarantee.
+File and system-component backups run on the source VPS so Restic can compare the current filesystem against its previous snapshot without downloading unchanged files to the Mac. The Mac remains the orchestrator and primary repository owner: it starts a temporary REST server bound only to loopback and exposes it to the VPS through a reverse SSH tunnel. The source Restic client sends encrypted, deduplicated repository data through that tunnel. No full local staging copy is created and no public REST port is opened.
+
+Database exports remain on the existing SSH stream path in this release. They are intentionally not described as incremental; database backup and restore will be redesigned separately. Each backup item gets its own snapshot and each completed run gets a manifest snapshot. A failed or interrupted run is not presented as complete. MySQL/MariaDB exports use single-transaction mode, which provides a consistent point-in-time dump for InnoDB tables; non-transactional tables do not receive that guarantee.
 
 Database discovery and export use the database client access available to the SSH account (for example, MySQL socket authentication or its local client option file; PostgreSQL peer access as the postgres OS account when SSH is root). Separate database credentials are not configured in the app yet.
 

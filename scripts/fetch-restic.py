@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import pathlib
+import shutil
 import tarfile
 import urllib.request
 import zipfile
@@ -112,7 +113,12 @@ def main():
     fetch_restic(args.os, args.arch, pathlib.Path("internal/restic/bin") / local_filename)
 
     for arch in ("amd64", "arm64"):
-        fetch_restic("linux", arch, pathlib.Path("internal/restic/bin/remote") / f"linux-{arch}" / "restic")
+        destination = pathlib.Path("internal/restic/bin/remote") / f"linux-{arch}" / "restic"
+        if args.os == "linux" and args.arch == arch:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(pathlib.Path("internal/restic/bin/restic"), destination)
+        else:
+            fetch_restic("linux", arch, destination)
 
     fetch_rest_server(args.os, args.arch)
 

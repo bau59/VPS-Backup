@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- Run incremental file and system-component backups on the source VPS with the bundled Restic client, so Restic can compare against the previous snapshot before reading file contents.
+- Keep the primary Restic repository on the Mac. A loopback-only REST server receives encrypted Restic data through a reverse SSH tunnel; no local staging copy and no public storage port are used.
+- Install a version-pinned, app-managed Restic binary into the SSH user's home directory only after explicit user approval. Existing system Restic packages are not replaced.
+- Require the managed Restic installation before a backup profile can be created or saved.
+- Back up selected Open Go Panel and system configuration paths as native Restic filesystem snapshots, including additions, modifications and deletions.
+- Restore native filesystem snapshots through streamed Restic TAR output, while database streams remain on the existing implementation for the next iteration.
+- Report source bytes scanned separately from unique data added to the repository.
+- Bundle and checksum-verify rest-server for the local platform and Linux Restic binaries for VPS architectures.
+
 ## 0.4.7
 
 - Open a fresh SSH connection for every backup stream instead of reusing a potentially stale session throughout the run.
