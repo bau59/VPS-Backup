@@ -170,13 +170,21 @@ func (c *Client) Stats(ctx context.Context) (Stats, error) {
 	return result, nil
 }
 
+const retentionLockRetry = "30m"
+
+func retentionCommandArgs(command string, args ...string) []string {
+	commandArgs := []string{"--retry-lock", retentionLockRetry, command}
+	return append(commandArgs, args...)
+}
+
 func (c *Client) Forget(ctx context.Context, args ...string) ([]byte, error) {
-	commandArgs := append([]string{"forget", "--json"}, args...)
+	commandArgs := retentionCommandArgs("forget", "--json")
+	commandArgs = append(commandArgs, args...)
 	return c.run(ctx, commandArgs...)
 }
 
 func (c *Client) Prune(ctx context.Context) error {
-	_, err := c.run(ctx, "prune")
+	_, err := c.run(ctx, retentionCommandArgs("prune")...)
 	return err
 }
 
