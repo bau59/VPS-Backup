@@ -53,6 +53,15 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
   const options = () => Array.from(el.options);
   const selectedIndex = () => options().findIndex(option => option.value === el.value);
 
+  function syncModelValue() {
+    const modelValue = evaluate(expression);
+    if (modelValue === undefined || modelValue === null) return;
+    const nextValue = String(modelValue);
+    if (el.value !== nextValue && options().some(option => option.value === nextValue)) {
+      el.value = nextValue;
+    }
+  }
+
   function syncSelected() {
     const currentOptions = options();
     const selected = currentOptions.find(option => option.value === el.value);
@@ -70,6 +79,7 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
   }
 
   function syncOptions() {
+    syncModelValue();
     const fragment = document.createDocumentFragment();
     optionButtons = options().map((option, index) => {
       const button = document.createElement("button");
@@ -272,13 +282,7 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
   const observer = new MutationObserver(syncOptions);
   observer.observe(el, { childList: true, subtree: true, characterData: true, attributes: true });
   effect(() => {
-    const modelValue = evaluate(expression);
-    if (modelValue !== undefined && modelValue !== null) {
-      const nextValue = String(modelValue);
-      if (el.value !== nextValue && options().some(option => option.value === nextValue)) {
-        el.value = nextValue;
-      }
-    }
+    syncModelValue();
     syncSelected();
   });
   syncOptions();
