@@ -461,6 +461,8 @@ func restorePriority(item model.BackupManifestItem) int {
 		return 25
 	case item.Kind == "system-applications", item.Type == model.BackupItemFiles:
 		return 30
+	case item.Kind == "system-server-files":
+		return 40
 	case item.Kind == "system-open-go-panel-database":
 		return 90
 	default:
