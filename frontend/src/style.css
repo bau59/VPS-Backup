@@ -986,3 +986,48 @@ input[type="radio"]:disabled { opacity: .5; cursor: not-allowed; }
   .custom-select-menu { max-height: min(260px, 45vh); }
   .setting-switch { align-items: center; }
 }
+
+
+/* Compact desktop and narrow-window layout */
+@media (max-width: 760px) {
+  #app { display: block; }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid #263449;
+  }
+  .brand { flex: 0 0 auto; padding: 0 8px 0 0; }
+  .brand-mark { width: 32px; height: 32px; }
+  .brand > div:last-child,
+  .nav-caption,
+  .sidebar-bottom { display: none; }
+  .nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .nav-icon { width: auto; font-size: 15px; }
+  .nav-count { display: none; }
+  .main { width: 100%; }
+  .topbar {
+    min-height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+  }
+  .topbar h1 { font-size: 20px; }
+  .top-actions { width: 100%; flex-wrap: wrap; }
+  .content { padding: 16px 14px 36px; }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .section-title { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .profile-card-actions { align-items: stretch; flex-direction: column; }
+  .profile-card-actions > div { justify-content: flex-start; }
+}
