@@ -73,6 +73,11 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer remoteCancel()
 	add("SSH", "ok", "Подключение установлено.")
+	if output, tarErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); tarErr != nil || strings.TrimSpace(output) != "available" {
+		add("tar для восстановления", "error", "На сервере не найден tar; восстановление файловых снимков будет недоступно.")
+	} else {
+		add("tar для восстановления", "ok", "Доступен.")
+	}
 	serverInfo, inspectErr := remote.Inspect()
 	if inspectErr != nil {
 		add("Restic на VPS", "error", inspectErr.Error())
