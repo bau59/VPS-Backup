@@ -207,7 +207,7 @@ func BuildOpenGoPanelFilesRestoreCommand() string {
 		command.WriteString("changed=\"$changed "+rel+"\"; ")
 		command.WriteString("if ! mv -- \"$src\" \"$dest\"; then restore_old $changed; cleanup_tmp; rm -rf -- \"$backup\"; exit 1; fi; fi; ")
 	}
-	command.WriteString("cleanup_tmp; if [ -z \"$changed\" ]; then rmdir -- \"$backup\"; else if ! systemctl restart open-go-panel.service >/dev/null 2>&1; then restore_old $changed || true; rm -rf -- \"$backup\"; exit 1; fi; printf 'Previous Open Go Panel settings saved in %s\\n' \"$backup\"; fi")
+	command.WriteString("cleanup_tmp; if [ -z \"$changed\" ]; then rmdir -- \"$backup\"; else if ! systemctl restart open-go-panel.service >/dev/null 2>&1; then if restore_old $changed; then rm -rf -- \"$backup\"; systemctl restart open-go-panel.service >/dev/null 2>&1 || true; else printf 'Open Go Panel rollback is incomplete; previous settings remain in %s\\n' \"$backup\" >&2; fi; exit 1; fi; printf 'Previous Open Go Panel settings saved in %s\\n' \"$backup\"; fi")
 	return command.String()
 }
 
