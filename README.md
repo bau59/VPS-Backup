@@ -39,7 +39,7 @@ The application includes:
 - One Restic snapshot per backup item, grouped by profile/server/run tags, plus a completion manifest snapshot containing original sources, restore destinations and item snapshot IDs.
 - Local Restic repository initialization and unlock, with passwords stored in the OS keyring.
 - Preflight checks for SSH access, source existence/readability, database dump tools, root privileges, Restic state, estimated source size and free local storage.
-- Per-profile Restic retention rules with dry-run preview; old snapshots are forgotten and pruned only after a successful backup manifest.
+- Per-profile Restic retention rules with dry-run preview; old snapshots are forgotten and pruned only after a successful backup manifest. Retention commands wait up to 30 minutes for an existing repository lock and report cleanup warnings separately from backup success.
 - Repository statistics and integrity checks, including configurable data subsets and full data reads.
 - Selective restore by manifest item, destination path/database-name overrides, cancellation and live transfer progress.
 - Per-profile daily, weekly, monthly and custom interval schedules. A separate headless runner is installed as a systemd user service, macOS LaunchAgent or Windows logon task so scheduled backups continue when the GUI is closed.
