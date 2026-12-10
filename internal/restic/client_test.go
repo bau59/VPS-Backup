@@ -119,6 +119,13 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	if string(payload) != "streamed backup payload" {
 		t.Fatalf("Dump() payload = %q", payload)
 	}
+
+	if _, err := client.Forget(context.Background(), "--keep-last", "1"); err != nil {
+		t.Fatalf("Forget() with retry-lock error = %v", err)
+	}
+	if err := client.Prune(context.Background()); err != nil {
+		t.Fatalf("Prune() with retry-lock error = %v", err)
+	}
 }
 
 func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
