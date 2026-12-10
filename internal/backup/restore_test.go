@@ -190,7 +190,7 @@ func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
 func TestBuildOpenGoPanelFilesRestoreCommandIsSelective(t *testing.T) {
 	command := BuildOpenGoPanelFilesRestoreCommand()
 	for _, expected := range []string{
-		"--directory=\\"$tmp\\"",
+		"--directory=\"$tmp\"",
 		"etc/open-go-panel",
 		"var/lib/open-go-panel/apps.json",
 		"var/lib/open-go-panel/databases.json",
