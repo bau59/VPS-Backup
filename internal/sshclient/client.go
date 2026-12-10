@@ -264,7 +264,7 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 	}
 	session, err := c.client.NewSession()
 	if err != nil {
-		return "", fmt.Errorf("open SSH command session: %w", err)
+		return "", wrapTransportError("open SSH command session", err)
 	}
 	defer session.Close()
 
@@ -273,7 +273,7 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 	session.Stderr = &stderr
 
 	if err := session.Start(command); err != nil {
-		return "", fmt.Errorf("start remote command: %w", err)
+		return "", wrapTransportError("start remote command", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() {
 		_ = session.Close()
@@ -285,6 +285,9 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 		return "", err
 	}
 	if waitErr != nil {
+		if isTransportFailure(waitErr) {
+			return "", wrapTransportError("wait for remote command", waitErr)
+		}
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			return "", fmt.Errorf("remote command failed: %w", waitErr)
@@ -304,13 +307,13 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 
 	session, err := c.client.NewSession()
 	if err != nil {
-		return fmt.Errorf("open SSH restore session: %w", err)
+		return wrapTransportError("open SSH restore session", err)
 	}
 	defer session.Close()
 
 	stdin, err := session.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("open remote command stdin: %w", err)
+		return wrapTransportError("open remote command stdin", err)
 	}
 	var stdout, stderr limitedBuffer
 	session.Stdout = &stdout
@@ -318,7 +321,7 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 
 	if err := session.Start(command); err != nil {
 		_ = stdin.Close()
-		return fmt.Errorf("start remote restore command: %w", err)
+		return wrapTransportError("start remote restore command", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() {
 		_ = session.Close()
@@ -336,12 +339,15 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 		return err
 	}
 	if streamErr != nil {
-		return fmt.Errorf("stream restore data to remote command: %w", streamErr)
+		return wrapTransportError("stream restore data to remote command", streamErr)
 	}
 	if closeErr != nil {
-		return fmt.Errorf("close remote restore input: %w", closeErr)
+		return wrapTransportError("close remote restore input", closeErr)
 	}
 	if waitErr != nil {
+		if isTransportFailure(waitErr) {
+			return wrapTransportError("wait for remote restore command", waitErr)
+		}
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			return fmt.Errorf("remote restore command failed: %w", waitErr)
@@ -415,7 +421,7 @@ func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte,
 	}
 	client, err := sftp.NewClient(c.client)
 	if err != nil {
-		return fmt.Errorf("open SFTP upload session: %w", err)
+		return wrapTransportError("open SFTP upload session", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() { _ = client.Close() })
 	defer func() {
@@ -424,7 +430,7 @@ func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte,
 	}()
 
 	if err := client.MkdirAll(path.Dir(remotePath)); err != nil {
-		return fmt.Errorf("create remote upload directory: %w", err)
+		return wrapTransportError("create remote upload directory", err)
 	}
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
@@ -433,7 +439,7 @@ func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte,
 	temporaryPath := remotePath + ".tmp-" + hex.EncodeToString(random)
 	file, err := client.OpenFile(temporaryPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC)
 	if err != nil {
-		return fmt.Errorf("create remote temporary file: %w", err)
+		return wrapTransportError("create remote temporary file", err)
 	}
 	cleanup := true
 	defer func() {
@@ -450,7 +456,7 @@ func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte,
 		written, writeErr := file.Write(data)
 		if writeErr != nil {
 			_ = file.Close()
-			return fmt.Errorf("write remote temporary file: %w", writeErr)
+			return wrapTransportError("write remote temporary file", writeErr)
 		}
 		if written == 0 {
 			_ = file.Close()
@@ -460,18 +466,18 @@ func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte,
 	}
 	if err := file.Chmod(mode); err != nil {
 		_ = file.Close()
-		return fmt.Errorf("set remote file permissions: %w", err)
+		return wrapTransportError("set remote file permissions", err)
 	}
 	if err := file.Close(); err != nil {
-		return fmt.Errorf("close remote temporary file: %w", err)
+		return wrapTransportError("close remote temporary file", err)
 	}
 	if _, err := client.Stat(remotePath); err == nil {
 		if err := client.Remove(remotePath); err != nil {
-			return fmt.Errorf("replace remote file: %w", err)
+			return wrapTransportError("replace remote file", err)
 		}
 	}
 	if err := client.Rename(temporaryPath, remotePath); err != nil {
-		return fmt.Errorf("install remote file: %w", err)
+		return wrapTransportError("install remote file", err)
 	}
 	cleanup = false
 	return nil
@@ -483,11 +489,11 @@ func (c *Client) RemoveFile(remotePath string) error {
 	}
 	client, err := sftp.NewClient(c.client)
 	if err != nil {
-		return fmt.Errorf("open SFTP session: %w", err)
+		return wrapTransportError("open SFTP session", err)
 	}
 	defer client.Close()
 	if err := client.Remove(remotePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove remote file: %w", err)
+		return wrapTransportError("remove remote file", err)
 	}
 	return nil
 }
@@ -506,7 +512,7 @@ func (c *Client) ForwardLocal(ctx context.Context, localAddress string) (*Forwar
 	}
 	listener, err := c.client.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, fmt.Errorf("request SSH reverse port forwarding: %w", err)
+		return nil, wrapTransportError("request SSH reverse port forwarding", err)
 	}
 	forwardContext, cancel := context.WithCancel(ctx)
 	forward := &Forward{
