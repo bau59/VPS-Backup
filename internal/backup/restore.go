@@ -200,8 +200,7 @@ func BuildOpenGoPanelFilesRestoreCommand() string {
 	command.WriteString("tar --extract --file=- --directory=\"$tmp\" --numeric-owner --same-owner --same-permissions --acls --xattrs || { cleanup_tmp; rm -rf -- \"$backup\"; exit 1; }; ")
 	command.WriteString("changed=''; ")
 	for _, rel := range paths {
-		q := shellQuote(rel)
-		command.WriteString("src=\"$tmp/\""+q+"; dest=\"/\""+q+"; saved=\"$backup/\""+q+"; ")
+		command.WriteString("src=\"$tmp/"+rel+"\"; dest=\"/"+rel+"\"; saved=\"$backup/"+rel+"\"; ")
 		command.WriteString("if [ -e \"$src\" ] || [ -L \"$src\" ]; then ")
 		command.WriteString("mkdir -p -- \"$(dirname \"$dest\")\" \"$(dirname \"$saved\")\"; ")
 		command.WriteString("if [ -e \"$dest\" ] || [ -L \"$dest\" ]; then mv -- \"$dest\" \"$saved\" || { restore_old $changed; cleanup_tmp; rm -rf -- \"$backup\"; exit 1; }; fi; ")
