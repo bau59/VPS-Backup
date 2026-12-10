@@ -639,6 +639,7 @@ Alpine.data("app", () => ({
       });
     }
     try {
+      await AppService.CheckServerRequirements(profile.serverId);
       await AppService.SaveProfile({ ...profile, items });
       await this.refresh();
       this.browserOpen = false;
