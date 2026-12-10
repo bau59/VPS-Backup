@@ -295,6 +295,14 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 	defer cancel()
 	resticInstalled, resticVersion, resticPath, resticErr := inspectRemoteRestic(checkCtx, client, info)
 	reverseForwardAvailable, reverseForwardErr := checkReverseForward(checkCtx, client)
+	home, homeErr := client.RunCommand(checkCtx, "printf '%s\\n' \"$HOME\"")
+	sftpAvailable := false
+	var sftpErr error
+	if homeErr != nil {
+		sftpErr = homeErr
+	} else {
+		sftpAvailable, sftpErr = checkSFTP(checkCtx, client, strings.TrimSpace(home))
+	}
 	message := "SSH connection verified"
 	if resticInstalled {
 		message += "; Restic " + restic.BundledVersion() + " is ready"
@@ -305,6 +313,9 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 	}
 	if reverseForwardErr != nil {
 		message += "; reverse SSH forwarding unavailable: " + reverseForwardErr.Error()
+	}
+	if sftpErr != nil {
+		message += "; SFTP unavailable: " + sftpErr.Error()
 	}
 
 	return model.ConnectionResult{
@@ -318,6 +329,7 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 		ResticVersion:      resticVersion,
 		ResticPath:              resticPath,
 		ReverseForwardAvailable: reverseForwardAvailable,
+		SFTPAvailable:           sftpAvailable,
 		Message:                 message,
 	}, nil
 }
@@ -382,9 +394,13 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 		return model.ConnectionResult{}, fmt.Errorf("installed Restic version does not match bundled version %s: %s", restic.BundledVersion(), strings.TrimSpace(versionOutput))
 	}
 	reverseForwardAvailable, forwardErr := checkReverseForward(ctx, remote)
+	sftpAvailable, sftpErr := checkSFTP(ctx, remote, home)
 	message := "SSH connection verified; Restic installed successfully"
 	if forwardErr != nil {
 		message += "; reverse SSH forwarding unavailable: " + forwardErr.Error()
+	}
+	if sftpErr != nil {
+		message += "; SFTP unavailable: " + sftpErr.Error()
 	}
 	return model.ConnectionResult{
 		Connected:               true,
@@ -397,6 +413,7 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 		ResticVersion:           strings.TrimSpace(versionOutput),
 		ResticPath:              remotePath,
 		ReverseForwardAvailable: reverseForwardAvailable,
+		SFTPAvailable:           sftpAvailable,
 		Message:                 message,
 	}, nil
 }
@@ -440,9 +457,36 @@ func (s *AppService) checkServerResticInstalled(server model.Server) error {
 	if _, err := checkReverseForward(ctx, remote); err != nil {
 		return fmt.Errorf("SSH reverse port forwarding is required for incremental backups on server %q: %w", server.Name, err)
 	}
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	if _, err := checkSFTP(ctx, remote, strings.TrimSpace(home)); err != nil {
+		return fmt.Errorf("SFTP is required to send temporary Restic credentials on server %q: %w", server.Name, err)
+	}
 	return nil
 }
 
+
+
+func checkSFTP(ctx context.Context, remote *sshclient.Client, home string) (bool, error) {
+	home = strings.TrimSpace(home)
+	if !path.IsAbs(home) || strings.ContainsAny(home, string([]byte{0, 10, 13})) {
+		return false, fmt.Errorf("source server returned an invalid home directory")
+	}
+	directory := path.Join(home, ".cache", "vps-backup", "credentials")
+	if _, err := remote.RunCommand(ctx, "umask 077; mkdir -p -- "+quoteRemoteShell(directory)+" && chmod 700 -- "+quoteRemoteShell(directory)); err != nil {
+		return false, fmt.Errorf("prepare SFTP test directory: %w", err)
+	}
+	filename := path.Join(directory, fmt.Sprintf(".sftp-check-%d", time.Now().UnixNano()))
+	if err := remote.UploadFile(ctx, filename, []byte("ok"), 0600); err != nil {
+		return false, err
+	}
+	if err := remote.RemoveFile(filename); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 
 func checkReverseForward(ctx context.Context, remote *sshclient.Client) (bool, error) {
 	probe, err := net.Listen("tcp", "127.0.0.1:0")

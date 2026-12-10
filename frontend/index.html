@@ -181,6 +181,8 @@
             <span x-show="connectionResult?.resticInstalled" x-text="'Restic: ' + connectionResult.resticVersion"></span>
             <span x-show="connectionResult?.reverseForwardAvailable">Обратный SSH-туннель: доступен</span>
             <span x-show="connectionResult?.connected && !connectionResult?.reverseForwardAvailable">Обратный SSH-туннель: недоступен</span>
+            <span x-show="connectionResult?.sftpAvailable">SFTP: доступен</span>
+            <span x-show="connectionResult?.connected && !connectionResult?.sftpAvailable">SFTP: недоступен</span>
           </div>
           <div class="fingerprint-details" x-show="connectionResult?.connected && !connectionResult?.resticInstalled">
             <strong>Restic не установлен</strong>

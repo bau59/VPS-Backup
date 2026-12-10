@@ -88,6 +88,14 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	} else {
 		add("Обратный SSH-туннель", "ok", "Разрешён; локальный REST backend будет доступен только через SSH.")
 	}
+	home, homeErr := remote.RunCommand(remoteCtx, "printf '%s\\n' \"$HOME\"")
+	if homeErr != nil {
+		add("SFTP", "error", homeErr.Error())
+	} else if _, sftpErr := checkSFTP(remoteCtx, remote, strings.TrimSpace(home)); sftpErr != nil {
+		add("SFTP", "error", sftpErr.Error())
+	} else {
+		add("SFTP", "ok", "Доступен для временных учётных файлов.")
+	}
 
 	uid, uidErr := remote.RunCommand(remoteCtx, "id -u")
 	isRoot := uidErr == nil && strings.TrimSpace(uid) == "0"

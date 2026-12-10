@@ -96,6 +96,7 @@ type ConnectionResult struct {
 	ResticVersion      string `json:"resticVersion,omitempty"`
 	ResticPath         string `json:"resticPath,omitempty"`
 	ReverseForwardAvailable bool `json:"reverseForwardAvailable"`
+	SFTPAvailable           bool `json:"sftpAvailable"`
 	Message            string `json:"message"`
 }
 
