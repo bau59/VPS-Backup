@@ -218,10 +218,10 @@ func TestParseForgetSummaryRejectsInvalidJSON(t *testing.T) {
 
 func TestRetentionCommandArgsRetryRepositoryLock(t *testing.T) {
 	for _, testCase := range []struct {
-		name string
+		name    string
 		command string
-		args []string
-		want []string
+		args    []string
+		want    []string
 	}{
 		{
 			name: "forget",
