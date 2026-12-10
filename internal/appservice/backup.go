@@ -516,7 +516,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		if !reuse {
 			if task.remoteFilesystem {
 				parentID := parentSnapshots[task.filename].ID
-				snapshot, err = backupRemoteFilesystemTask(ctx, resticClient, sshConfig, restServerAddress, remoteHome, remoteResticPath, password, snapshotHost, tags, parentID, task)
+				snapshot, err = backupRemoteFilesystemTask(ctx, resticClient, sshConfig, restServerAddress, remoteHome, remoteResticPath, profile.ID, password, snapshotHost, tags, parentID, task)
 			} else {
 				snapshot, err = backupTaskStream(ctx, resticClient, sshConfig, task.filename, snapshotHost, tags, task.command)
 			}
@@ -973,6 +973,7 @@ func backupRemoteFilesystemTask(
 	localRESTAddress string,
 	remoteHome string,
 	remoteResticPath string,
+	profileID string,
 	password string,
 	host string,
 	tags []string,
@@ -1009,7 +1010,7 @@ func backupRemoteFilesystemTask(
 				return restic.Snapshot{}, fmt.Errorf("upload temporary Restic repository password: %w", uploadErr)
 			}
 			repositoryURL := "rest:http://" + forward.RemoteAddress() + "/"
-			cacheDirectory := path.Join(remoteHome, ".cache", "vps-backup", "restic")
+			cacheDirectory := path.Join(remoteHome, ".cache", "vps-backup", "restic", profileID)
 			command, commandErr := backup.BuildResticBackupCommand(backup.ResticBackupCommand{
 				BinaryPath:      remoteResticPath,
 				RepositoryURL:   repositoryURL,
