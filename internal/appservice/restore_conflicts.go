@@ -156,6 +156,10 @@ func (s *AppService) CheckRestoreConflicts(serverID, profileID, manifestSnapshot
 			if override.RestorePath != "" {
 				target = override.RestorePath
 			}
+			if _, buildErr := backup.BuildFileRestoreCommand(item.SourcePath, target, item.SourceIsDir); buildErr != nil {
+				add(item, target, "error", buildErr.Error())
+				continue
+			}
 			command, buildErr := backup.BuildSourceCheckCommand(target)
 			if buildErr != nil {
 				add(item, target, "error", buildErr.Error())
