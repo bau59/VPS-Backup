@@ -289,6 +289,17 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 	if err != nil {
 		return model.ConnectionResult{}, err
 	}
+	checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	resticInstalled, resticVersion, resticPath, resticErr := inspectRemoteRestic(checkCtx, client, info)
+	message := "SSH connection verified"
+	if resticInstalled {
+		message += "; Restic " + restic.BundledVersion() + " is ready"
+	} else if resticErr != nil {
+		message += "; Restic check: " + resticErr.Error()
+	} else {
+		message += "; Restic " + restic.BundledVersion() + " must be installed before creating a profile"
+	}
 
 	return model.ConnectionResult{
 		Connected:          true,
@@ -297,8 +308,148 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 		OperatingSystem:    info.OS,
 		Architecture:       info.Arch,
 		UID:                info.UID,
-		Message:            "SSH connection verified",
+		ResticInstalled:    resticInstalled,
+		ResticVersion:      resticVersion,
+		ResticPath:         resticPath,
+		Message:            message,
 	}, nil
+}
+
+
+func (s *AppService) InstallServerRestic(input model.ServerInput) (model.ConnectionResult, error) {
+	if err := validateServerInput(input, false); err != nil {
+		return model.ConnectionResult{}, err
+	}
+	cfg, err := s.sshConfig(input)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	remote, fingerprint, err := sshclient.Dial(cfg)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	defer remote.Close()
+
+	info, err := remote.Inspect()
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	if !strings.EqualFold(info.OS, "Linux") {
+		return model.ConnectionResult{}, fmt.Errorf("VPS Backup currently installs its managed Restic binary on Linux servers only")
+	}
+	architecture, err := remoteResticArchitecture(info.Arch)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	binary, err := restic.RemoteLinuxBinaryPath(architecture)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	data, err := os.ReadFile(binary)
+	if err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("read bundled Restic binary: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	home = strings.TrimSpace(home)
+	remotePath, err := serverResticPath(home, info.Arch)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	remoteDirectory := path.Dir(remotePath)
+	if _, err := remote.RunCommand(ctx, "umask 077; mkdir -p -- "+quoteRemoteShell(remoteDirectory)+" && chmod 700 -- "+quoteRemoteShell(remoteDirectory)); err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("prepare Restic installation directory: %w", err)
+	}
+	if err := remote.UploadFile(ctx, remotePath, data, 0700); err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("upload Restic to source server: %w", err)
+	}
+	versionOutput, err := remote.RunCommand(ctx, quoteRemoteShell(remotePath)+" version")
+	if err != nil || !strings.Contains(versionOutput, "restic "+restic.BundledVersion()) {
+		if err != nil {
+			return model.ConnectionResult{}, fmt.Errorf("verify Restic installation: %w", err)
+		}
+		return model.ConnectionResult{}, fmt.Errorf("installed Restic version does not match bundled version %s: %s", restic.BundledVersion(), strings.TrimSpace(versionOutput))
+	}
+	return model.ConnectionResult{
+		Connected:          true,
+		HostKeyFingerprint: fingerprint,
+		Hostname:           info.Hostname,
+		OperatingSystem:    info.OS,
+		Architecture:       info.Arch,
+		UID:                info.UID,
+		ResticInstalled:    true,
+		ResticVersion:      strings.TrimSpace(versionOutput),
+		ResticPath:         remotePath,
+		Message:            "SSH connection verified; Restic installed successfully",
+	}, nil
+}
+
+func (s *AppService) checkServerResticInstalled(server model.Server) error {
+	cfg, err := s.sshConfig(model.ServerInput{
+		ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username,
+		AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	})
+	if err != nil {
+		return err
+	}
+	remote, _, err := sshclient.Dial(cfg)
+	if err != nil {
+		return err
+	}
+	defer remote.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	info, err := remote.Inspect()
+	if err != nil {
+		return err
+	}
+	installed, _, _, checkErr := inspectRemoteRestic(ctx, remote, info)
+	if checkErr != nil {
+		return checkErr
+	}
+	if !installed {
+		return fmt.Errorf("Restic %s is not installed on server %q; install it in the server connection before creating a profile", restic.BundledVersion(), server.Name)
+	}
+	return nil
+}
+
+func inspectRemoteRestic(ctx context.Context, remote *sshclient.Client, info sshclient.ServerInfo) (bool, string, string, error) {
+	if !strings.EqualFold(info.OS, "Linux") {
+		return false, "", "", fmt.Errorf("incremental file backup currently requires a Linux source server")
+	}
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return false, "", "", fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	remotePath, err := serverResticPath(strings.TrimSpace(home), info.Arch)
+	if err != nil {
+		return false, "", "", err
+	}
+	output, err := remote.RunCommand(ctx, "if [ -x "+quoteRemoteShell(remotePath)+" ]; then "+quoteRemoteShell(remotePath)+" version; else printf 'missing\\n'; fi")
+	if err != nil {
+		return false, "", remotePath, fmt.Errorf("check managed Restic installation: %w", err)
+	}
+	version := strings.TrimSpace(output)
+	if !strings.Contains(version, "restic "+restic.BundledVersion()) {
+		return false, version, remotePath, nil
+	}
+	return true, version, remotePath, nil
+}
+
+func remoteResticArchitecture(value string) (string, error) {
+	switch strings.TrimSpace(value) {
+	case "x86_64", "amd64":
+		return "amd64", nil
+	case "aarch64", "arm64":
+		return "arm64", nil
+	default:
+		return "", fmt.Errorf("VPS Backup Restic installation does not support Linux architecture %q", value)
+	}
 }
 
 func (s *AppService) SaveServer(input model.ServerInput) (model.Server, error) {
@@ -494,8 +645,12 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 			if _, err := time.LoadLocation(input.Schedule.Timezone); err != nil { return model.Profile{}, fmt.Errorf("invalid schedule timezone: %w", err) }
 		}
 	}
-	if _, err := s.findServer(input.ServerID); err != nil {
+	server, err := s.findServer(input.ServerID)
+	if err != nil {
 		return model.Profile{}, fmt.Errorf("select a source server: %w", err)
+	}
+	if err := s.checkServerResticInstalled(server); err != nil {
+		return model.Profile{}, err
 	}
 	for _, existing := range s.store.Snapshot().Profiles {
 		if existing.ID == input.ID && existing.ServerID != "" && existing.ServerID != input.ServerID {
