@@ -886,6 +886,7 @@ Alpine.data("app", () => ({
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     this.profileSaveBusy = true;
     try {
+      await AppService.CheckServerRequirements(this.profileForm.serverId);
       await AppService.SaveProfile({
         ...this.profileForm,
         items,

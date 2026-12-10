@@ -29,10 +29,11 @@ func TestBackupOutputReportsProgressAndAddedBytes(t *testing.T) {
 	writer := NewBackupOutput(func(status BackupStatus) {
 		statuses = append(statuses, status)
 	})
-	_, err := io.WriteString(writer, strings.Join([]string{
-		`{"message_type":"status","bytes_done":512,"total_bytes":1024,"files_done":2,"total_files":4,"percent_done":0.5}`,
-		`{"message_type":"summary","snapshot_id":"0123456789abcdef","data_added":128}`,
-	}, "\n"))
+	statusLine := []byte(`{"message_type":"status","bytes_done":512,"total_bytes":1024,"files_done":2,"total_files":4,"percent_done":0.5}`)
+	summaryLine := []byte(`{"message_type":"summary","snapshot_id":"0123456789abcdef","data_added":128}`)
+	payload := append(statusLine, '\\n')
+	payload = append(payload, summaryLine...)
+	_, err := writer.Write(payload)
 	if err != nil {
 		t.Fatal(err)
 	}

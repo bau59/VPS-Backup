@@ -401,6 +401,15 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 	}, nil
 }
 
+
+func (s *AppService) CheckServerRequirements(serverID string) error {
+	server, err := s.findServer(serverID)
+	if err != nil {
+		return fmt.Errorf("select a source server: %w", err)
+	}
+	return s.checkServerResticInstalled(server)
+}
+
 func (s *AppService) checkServerResticInstalled(server model.Server) error {
 	cfg, err := s.sshConfig(model.ServerInput{
 		ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username,
@@ -679,12 +688,8 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 			if _, err := time.LoadLocation(input.Schedule.Timezone); err != nil { return model.Profile{}, fmt.Errorf("invalid schedule timezone: %w", err) }
 		}
 	}
-	server, err := s.findServer(input.ServerID)
-	if err != nil {
+	if _, err := s.findServer(input.ServerID); err != nil {
 		return model.Profile{}, fmt.Errorf("select a source server: %w", err)
-	}
-	if err := s.checkServerResticInstalled(server); err != nil {
-		return model.Profile{}, err
 	}
 	for _, existing := range s.store.Snapshot().Profiles {
 		if existing.ID == input.ID && existing.ServerID != "" && existing.ServerID != input.ServerID {
