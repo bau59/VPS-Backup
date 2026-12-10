@@ -317,7 +317,7 @@ func (c *Client) BackupStream(
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("open Restic stdin: %w", err)
 	}
-	var stdout backupOutput
+	var stdout BackupOutput
 	var stderr limitedBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

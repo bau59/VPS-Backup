@@ -2,6 +2,7 @@ package restserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
 	"fmt"
 	"io"
@@ -46,7 +47,8 @@ func BinaryPath() (string, error) {
 		return "", fmt.Errorf("create rest-server cache directory: %w", err)
 	}
 	destination := filepath.Join(directory, filename)
-	if existing, readErr := os.ReadFile(destination); readErr == nil && len(existing) == len(data) {
+	expectedHash := sha256.Sum256(data)
+	if existing, readErr := os.ReadFile(destination); readErr == nil && sha256.Sum256(existing) == expectedHash {
 		if runtime.GOOS == "windows" {
 			return destination, nil
 		}
