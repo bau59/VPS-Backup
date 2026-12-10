@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5
+
+- Use build/config.yml as the application version source for desktop builds and Windows metadata.
+- Expose the compiled version through --version and validate it before publishing release artifacts.
+
 ## 0.4.4
 
 - Retry Restic repository locks for up to 30 minutes during automatic snapshot retention (forget and prune).
