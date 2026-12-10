@@ -121,3 +121,48 @@ func TestRestorePriority(t *testing.T) {
 		}
 	}
 }
+
+
+func TestOpenGoPanelMigrationAllowlist(t *testing.T) {
+	allowed := []model.BackupManifestItem{
+		{Type: model.BackupItemFiles, Kind: "files"},
+		{Type: model.BackupItemDatabase, Kind: "database"},
+		{Type: model.BackupItemDatabase, Kind: "database-globals"},
+		{Type: model.BackupItemSystem, Kind: "system-applications"},
+		{Type: model.BackupItemSystem, Kind: "system-open-go-panel"},
+		{Type: model.BackupItemSystem, Kind: "system-open-go-panel-database"},
+	}
+	for _, item := range allowed {
+		if !isOpenGoPanelMigrationItem(item) {
+			t.Fatalf("expected item to be allowed: %#v", item)
+		}
+	}
+	for _, item := range []model.BackupManifestItem{
+		{Type: model.BackupItemSystem, Kind: "system-caddy"},
+		{Type: model.BackupItemSystem, Kind: "system-ssh"},
+		{Type: model.BackupItemSystem, Kind: "system-firewall"},
+		{Type: model.BackupItemSystem, Kind: "system-docker"},
+		{Type: model.BackupItemSystem, Kind: "system-os-config"},
+		{Type: model.BackupItemSystem, Kind: "system-users"},
+		{Type: model.BackupItemSystem, Kind: "system-systemd"},
+		{Type: model.BackupItemSystem, Kind: "system-nginx"},
+		{Type: model.BackupItemFiles, Kind: "unexpected"},
+	} {
+		if isOpenGoPanelMigrationItem(item) {
+			t.Fatalf("expected item to be excluded: %#v", item)
+		}
+	}
+}
+
+func TestRestoreItemSelectionSupportsSnapshotAndLegacyItemIDs(t *testing.T) {
+	item := model.BackupManifestItem{ItemID: "db-group", SnapshotID: "snapshot-db-2"}
+	if !restoreItemSelected(item, map[string]struct{}{"snapshot-db-2": {}}) {
+		t.Fatal("snapshot selection should select the exact database stream")
+	}
+	if !restoreItemSelected(item, map[string]struct{}{"db-group": {}}) {
+		t.Fatal("legacy item selection should select all streams for the item")
+	}
+	if restoreItemSelected(item, map[string]struct{}{"another-snapshot": {}}) {
+		t.Fatal("unselected database stream must remain unselected")
+	}
+}

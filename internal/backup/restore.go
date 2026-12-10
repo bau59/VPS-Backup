@@ -28,13 +28,16 @@ func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
 		return BuildDatabaseRestoreCommand(item.DatabaseEngine, item.RestoreDatabaseName)
 
 	case model.BackupItemSystem:
-		if item.Kind == "system-open-go-panel-database" {
+		switch item.Kind {
+		case "system-open-go-panel":
+			return BuildOpenGoPanelFilesRestoreCommand(), nil
+		case "system-open-go-panel-database":
 			return BuildSQLiteRestoreCommand("/var/lib/open-go-panel/panel.db")
+		case "system-applications":
+			return BuildSystemArchiveRestoreCommand(item.Kind), nil
+		default:
+			return "", fmt.Errorf("system component %q is not supported by Open Go Panel migration", item.Kind)
 		}
-		if !strings.HasPrefix(item.Kind, "system-") {
-			return "", fmt.Errorf("unsupported system restore stream %q", item.Kind)
-		}
-		return BuildSystemArchiveRestoreCommand(item.Kind), nil
 
 	default:
 		return "", fmt.Errorf("unsupported restore item type %q", item.Type)
@@ -174,4 +177,37 @@ func validateAbsoluteRestorePath(value string) (string, error) {
 		return "", fmt.Errorf("path must be absolute")
 	}
 	return value, nil
+}
+
+
+func BuildOpenGoPanelFilesRestoreCommand() string {
+	paths := []string{
+		"etc/open-go-panel",
+		"var/lib/open-go-panel/apps.json",
+		"var/lib/open-go-panel/databases.json",
+		"var/lib/open-go-panel/caddy-sites.json",
+		"var/lib/open-go-panel/runners",
+		"var/lib/open-go-panel/env",
+	}
+	var command strings.Builder
+	command.WriteString(requireRoot(
+		"set -eu; " +
+			"tmp=$(mktemp -d /var/tmp/vps-backup-ogp.XXXXXX) || exit 1; " +
+			"backup=$(mktemp -d /var/lib/open-go-panel/.pre-restore.XXXXXX) || { rm -rf -- \\"$tmp\\"; exit 1; }; ",
+	))
+	command.WriteString("cleanup_tmp() { rm -rf -- \\"$tmp\\"; }; ")
+	command.WriteString("restore_old() { for rel in \\"$@\\"; do dest=\\"/$rel\\"; saved=\\"$backup/$rel\\"; rm -rf -- \\"$dest\\"; if [ -e \\"$saved\\" ] || [ -L \\"$saved\\" ]; then mkdir -p -- \\"$(dirname \\"$dest\\")\\"; mv -- \\"$saved\\" \\"$dest\\" || return 1; fi; done; }; ")
+	command.WriteString("tar --extract --file=- --directory=\\"$tmp\\" --numeric-owner --same-owner --same-permissions --acls --xattrs || { cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; }; ")
+	command.WriteString("changed=''; ")
+	for _, rel := range paths {
+		q := shellQuote(rel)
+		command.WriteString("src=\\"$tmp/\\""+q+"; dest=\\"/\\""+q+"; saved=\\"$backup/\\""+q+"; ")
+		command.WriteString("if [ -e \\"$src\\" ] || [ -L \\"$src\\" ]; then ")
+		command.WriteString("mkdir -p -- \\"$(dirname \\"$dest\\")\\" \\"$(dirname \\"$saved\\")\\"; ")
+		command.WriteString("if [ -e \\"$dest\\" ] || [ -L \\"$dest\\" ]; then mv -- \\"$dest\\" \\"$saved\\" || { restore_old $changed; cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; }; fi; ")
+		command.WriteString("changed=\\"$changed "+rel+"\\"; ")
+		command.WriteString("if ! mv -- \\"$src\\" \\"$dest\\"; then restore_old $changed; cleanup_tmp; rm -rf -- \\"$backup\\"; exit 1; fi; fi; ")
+	}
+	command.WriteString("cleanup_tmp; if [ -z \\"$changed\\" ]; then rmdir -- \\"$backup\\"; else printf 'Previous Open Go Panel settings saved in %s\\\\n' \\"$backup\\"; fi")
+	return command.String()
 }

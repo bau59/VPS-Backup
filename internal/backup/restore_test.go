@@ -174,15 +174,55 @@ func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
 		BuildPostgreSQLGlobalsRestoreCommand(),
 		BuildMySQLGlobalsCommand(),
 		sqlite,
-		BuildSystemArchiveRestoreCommand("system-caddy"),
-		BuildSystemArchiveRestoreCommand("system-docker"),
-		BuildSystemArchiveRestoreCommand("system-systemd"),
+		BuildOpenGoPanelFilesRestoreCommand(),
+		BuildSystemArchiveRestoreCommand("system-applications"),
 	}
 	for i, command := range commands {
 		process := exec.Command("sh", "-n")
 		process.Stdin = strings.NewReader(command)
 		if output, err := process.CombinedOutput(); err != nil {
 			t.Fatalf("restore command %d has invalid shell syntax: %v: %s\n%s", i, err, output, command)
+		}
+	}
+}
+
+
+func TestBuildOpenGoPanelFilesRestoreCommandIsSelective(t *testing.T) {
+	command := BuildOpenGoPanelFilesRestoreCommand()
+	for _, expected := range []string{
+		"--directory=\\"$tmp\\"",
+		"etc/open-go-panel",
+		"var/lib/open-go-panel/apps.json",
+		"var/lib/open-go-panel/databases.json",
+		"var/lib/open-go-panel/caddy-sites.json",
+		"var/lib/open-go-panel/runners",
+		"var/lib/open-go-panel/env",
+		".pre-restore.",
+		"restore_old",
+	} {
+		if !strings.Contains(command, expected) {
+			t.Fatalf("Open Go Panel restore command %q does not contain %q", command, expected)
+		}
+	}
+	for _, forbidden := range []string{
+		"--directory=/",
+		"/etc/systemd",
+		"/etc/php",
+		"/etc/ssh",
+		"/etc/ufw",
+		"/usr/local/bin/open-go-panel",
+		"/usr/local/lib/open-go-panel/ioncube",
+	} {
+		if strings.Contains(command, forbidden) {
+			t.Fatalf("Open Go Panel restore command unexpectedly includes %q", forbidden)
+		}
+	}
+}
+
+func TestBuildRestoreCommandRejectsUnrelatedSystemComponents(t *testing.T) {
+	for _, kind := range []string{"system-ssh", "system-firewall", "system-caddy", "system-docker", "system-os-config"} {
+		if _, err := BuildRestoreCommand(model.BackupManifestItem{Type: model.BackupItemSystem, Kind: kind}); err == nil {
+			t.Fatalf("expected %q to be excluded from Open Go Panel migration", kind)
 		}
 	}
 }
