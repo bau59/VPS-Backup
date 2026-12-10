@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Install writes data to a content-addressed cache path. Concurrent callers
@@ -61,7 +62,17 @@ func Install(directory, filename string, data []byte) (string, error) {
 	// Rename is atomic on the same filesystem. If another process installed
 	// the same content first (notably on Windows, where rename won't replace
 	// an existing file), verify and reuse its completed file.
-	if err := os.Rename(temporaryPath, destination); err != nil {
+	var installErr error
+	attempts := 1
+	if runtime.GOOS == "windows" {
+		// Windows may briefly deny rename/read while another process or the
+		// antivirus scanner is opening the just-installed executable.
+		attempts = 500
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
+		if installErr = os.Rename(temporaryPath, destination); installErr == nil {
+			return destination, nil
+		}
 		existing, readErr := os.ReadFile(destination)
 		if readErr == nil && sha256.Sum256(existing) == expected {
 			if runtime.GOOS != "windows" {
@@ -71,7 +82,10 @@ func Install(directory, filename string, data []byte) (string, error) {
 			}
 			return destination, nil
 		}
-		return "", fmt.Errorf("install cached binary: %w", err)
+		if runtime.GOOS != "windows" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	return destination, nil
+	return "", fmt.Errorf("install cached binary: %w", installErr)
 }
