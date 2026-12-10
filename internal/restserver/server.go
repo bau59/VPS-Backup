@@ -77,6 +77,9 @@ func BinaryPath() (string, error) {
 	if err := temporary.Close(); err != nil {
 		return "", fmt.Errorf("close rest-server binary: %w", err)
 	}
+	if err := os.Remove(destination); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("remove previous cached rest-server binary: %w", err)
+	}
 	if err := os.Rename(temporaryPath, destination); err != nil {
 		return "", fmt.Errorf("install rest-server binary: %w", err)
 	}

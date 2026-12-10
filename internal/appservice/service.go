@@ -382,8 +382,9 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 		return model.ConnectionResult{}, fmt.Errorf("installed Restic version does not match bundled version %s: %s", restic.BundledVersion(), strings.TrimSpace(versionOutput))
 	}
 	reverseForwardAvailable, forwardErr := checkReverseForward(ctx, remote)
+	message := "SSH connection verified; Restic installed successfully"
 	if forwardErr != nil {
-		return model.ConnectionResult{}, fmt.Errorf("Restic installed, but SSH reverse port forwarding is unavailable: %w", forwardErr)
+		message += "; reverse SSH forwarding unavailable: " + forwardErr.Error()
 	}
 	return model.ConnectionResult{
 		Connected:               true,
@@ -396,7 +397,7 @@ func (s *AppService) InstallServerRestic(input model.ServerInput) (model.Connect
 		ResticVersion:           strings.TrimSpace(versionOutput),
 		ResticPath:              remotePath,
 		ReverseForwardAvailable: reverseForwardAvailable,
-		Message:                 "SSH connection verified; Restic installed and reverse forwarding is ready",
+		Message:                 message,
 	}, nil
 }
 

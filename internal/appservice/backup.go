@@ -344,7 +344,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 	remoteResticPath := ""
 	needsRemoteRestic := false
 	for _, task := range tasks {
-		if task.remoteFilesystem {
+		if !task.skipped && task.remoteFilesystem {
 			needsRemoteRestic = true
 			break
 		}
