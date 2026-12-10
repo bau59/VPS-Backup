@@ -507,7 +507,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		snapshotHost := server.Name + "-" + shortServerID(server.ID)
 		snapshot, reuse := available[checkpoint.Snapshots[task.filename]]
 		reuse = reuse && containsTag(snapshot.Tags, "item:"+task.item.ID) && containsTag(snapshot.Tags, "kind:"+task.kind)
-		if reuse {
+		if reuse && !task.remoteFilesystem {
 			matches := false
 			for _, name := range snapshot.Paths { if strings.TrimPrefix(name, "/") == task.filename { matches = true } }
 			reuse = matches
