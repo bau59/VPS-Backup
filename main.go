@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"context"
+	"fmt"
 	"log"
 	"os"
 
@@ -17,6 +18,11 @@ var assets embed.FS
 var appIcon []byte
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Println(appservice.Version)
+		return
+	}
+
 	service, err := appservice.New()
 	if err != nil {
 		log.Fatal(err)

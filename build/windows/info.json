@@ -1,8 +1,8 @@
 {
-  "fixed": { "file_version": "v0.4.0" },
+  "fixed": { "file_version": "0.0.0" },
   "info": {
     "0000": {
-      "ProductVersion": "v0.4.0",
+      "ProductVersion": "0.0.0",
       "CompanyName": "bau59",
       "FileDescription": "VPS Backup",
       "LegalCopyright": "Copyright 2026 bau59",

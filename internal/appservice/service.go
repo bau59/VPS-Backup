@@ -20,6 +20,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// Version is set by the build from build/config.yml.
+var Version = "dev"
+
 type AppService struct {
 	store *config.Store
 	vault *securestore.Vault
@@ -39,7 +42,7 @@ func New() (*AppService, error) {
 func (s *AppService) GetAppInfo() model.AppInfo {
 	return model.AppInfo{
 		Name:    "VPS Backup",
-		Version: "0.4.3",
+		Version: Version,
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}

@@ -72,6 +72,18 @@ jobs:
         with:
           go-version: "1.26.x"
 
+      - name: Resolve application version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(go run ./scripts/version)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          EXPECTED="${GITHUB_REF_NAME#release/}"
+          if [[ "$EXPECTED" != "v$VERSION" ]]; then
+            echo "Release ref $EXPECTED does not match app version $VERSION" >&2
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -97,6 +109,13 @@ jobs:
         shell: bash
         run: wails3 build
 
+      - name: Verify executable version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          APP_BINARY: ${{ matrix.binary }}
+        run: python scripts/verify-version.py
+
       - name: Stage native executable
         if: runner.os != 'macOS'
         shell: bash
@@ -107,7 +126,7 @@ jobs:
       - name: Package macOS app and installers
         if: runner.os == 'macOS'
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: bash scripts/package-macos.sh
 

@@ -26,6 +26,7 @@ tasks:
     platforms:
       - windows/amd64
     cmds:
+      - go run ./scripts/version -windows
       - wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out wails_windows_amd64.syso
 
   build:binary:
@@ -33,7 +34,9 @@ tasks:
     cmds:
       - go build {{.BUILD_FLAGS}} -o {{.OUTPUT}} .
     vars:
-      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="{{if eq OS "windows"}}-w -s -H windowsgui{{else}}-w -s{{end}}"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
+      APP_VERSION:
+        sh: go run ./scripts/version
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="-X github.com/bau59/vps-backup/internal/appservice.Version={{.APP_VERSION}} {{if eq OS "windows"}}-w -s -H windowsgui{{else}}-w -s{{end}}"{{else}}-buildvcs=false -ldflags="-X github.com/bau59/vps-backup/internal/appservice.Version={{.APP_VERSION}}" -gcflags=all="-l"{{end}}'
       OUTPUT: '{{if eq OS "windows"}}bin/vps-backup.exe{{else}}bin/vps-backup{{end}}'
     env:
       CGO_ENABLED: '{{if eq OS "windows"}}0{{else}}1{{end}}'
