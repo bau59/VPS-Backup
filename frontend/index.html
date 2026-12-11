@@ -466,7 +466,7 @@
   </div>
 
   <!-- Backup history -->
-  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="historyModalOpen=false">
+  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="if (!snapshotBrowser) historyModalOpen=false">
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
       <div class="modal-head">
         <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
@@ -492,6 +492,7 @@
               <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
             </div>
             <div class="history-actions">
+              <button type="button" class="button button-secondary" @click="openSnapshotBrowser(snapshot)">Содержимое</button>
               <button type="button" class="button button-secondary" @click="openRestore(snapshot)">Восстановить</button>
             </div>
           </article>
@@ -501,6 +502,35 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="historyModalOpen=false">Закрыть</button>
       </div>
+    </section>
+  </div>
+
+  <!-- Local snapshot browser -->
+  <div class="overlay overlay-confirm" x-show="snapshotBrowser" @keydown.escape.window="if (!snapshotBusy) snapshotBrowser=null">
+    <section class="modal modal-wide snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
+      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
+      <template x-if="snapshotBrowser">
+        <div>
+          <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></option></template></select></label>
+          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер снимка</button></div>
+          <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
+          <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
+          <div class="snapshot-list">
+            <template x-for="entry in snapshotBrowser.entries" :key="entry.path">
+              <div class="snapshot-entry"><button class="snapshot-entry-name" @click="openSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)"><span x-text="entry.type==='dir' ? 'Папка' : entry.type"></span><strong x-text="snapshotBrowser.query ? entry.path : entry.name"></strong><small x-text="entry.mode + ' · UID ' + entry.uid + ' / GID ' + entry.gid + ' · ' + formatDateTime(entry.mtime)"></small></button><span class="muted" x-text="entry.type==='file' ? formatBytes(entry.size) : ''"></span><button class="button button-secondary" @click="exportSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)" x-text="entry.type==='dir' ? 'Сохранить TAR' : 'Сохранить'"></button></div>
+            </template>
+            <p class="browser-state" x-show="!snapshotBusy && snapshotBrowser.entries.length===0">Нет записей</p>
+          </div>
+          <button class="button button-secondary" x-show="snapshotBrowser.more" @click="loadSnapshotEntries(snapshotBrowser.directory,true)" :disabled="snapshotBusy">Показать ещё</button>
+          <p class="form-hint" x-show="snapshotBrowser.exported" x-text="'Сохранено: ' + snapshotBrowser.exported"></p>
+          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходный снимок</span><select x-model="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
+            <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
+          </div>
+          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><p x-show="snapshotBrowser.preview.truncated">Показаны первые 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
+        </div>
+      </template>
+      <p class="browser-state" x-show="snapshotBusy">Чтение локального репозитория…</p><p class="form-error" x-show="snapshotError" x-text="snapshotError"></p>
+      <div class="modal-actions"><button class="button button-muted" @click="snapshotBrowser=null" :disabled="snapshotBusy">Закрыть</button></div>
     </section>
   </div>
 
