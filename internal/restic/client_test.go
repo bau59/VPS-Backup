@@ -24,6 +24,27 @@ func TestParseBackupSnapshot(t *testing.T) {
 	}
 }
 
+func TestBackupOutputReportsProgressAndAddedBytes(t *testing.T) {
+	var statuses []BackupStatus
+	writer := NewBackupOutput(func(status BackupStatus) {
+		statuses = append(statuses, status)
+	})
+	statusLine := []byte(`{"message_type":"status","bytes_done":512,"total_bytes":1024,"files_done":2,"total_files":4,"percent_done":0.5}`)
+	summaryLine := []byte(`{"message_type":"summary","snapshot_id":"0123456789abcdef","data_added":128}`)
+	payload := append(statusLine, '\n')
+	payload = append(payload, summaryLine...)
+	_, err := writer.Write(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Snapshot(); err != nil {
+		t.Fatal(err)
+	}
+	if len(statuses) != 2 || statuses[0].BytesDone != 512 || statuses[0].TotalBytes != 1024 || statuses[1].DataAdded != 128 {
+		t.Fatalf("unexpected backup status events: %#v", statuses)
+	}
+}
+
 func TestParseBackupSnapshotRequiresSnapshotID(t *testing.T) {
 	if _, err := parseBackupSnapshot([]byte(`{"message_type":"summary"}`)); err == nil {
 		t.Fatal("expected missing snapshot ID error")

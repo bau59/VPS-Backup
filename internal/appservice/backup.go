@@ -16,6 +16,7 @@ import (
 	"github.com/bau59/vps-backup/internal/backup"
 	"github.com/bau59/vps-backup/internal/model"
 	"github.com/bau59/vps-backup/internal/restic"
+	"github.com/bau59/vps-backup/internal/restserver"
 	"github.com/bau59/vps-backup/internal/sshclient"
 	"github.com/google/uuid"
 )
@@ -36,7 +37,12 @@ type backupTask struct {
 	filename            string
 	command             string
 	sourcePath          string
+	sourcePaths         []string
+	excludePatterns     []string
 	sourceIsDir         bool
+	remoteFilesystem    bool
+	expandGlobs         bool
+	requiresRoot        bool
 	skipped             bool
 	skipReason          string
 	databaseName        string
@@ -330,6 +336,34 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 	if err != nil {
 		return result, err
 	}
+	serverInfo, err := remote.Inspect()
+	if err != nil {
+		return result, fmt.Errorf("inspect source server before backup: %w", err)
+	}
+	remoteHome := ""
+	remoteResticPath := ""
+	needsRemoteRestic := false
+	for _, task := range tasks {
+		if !task.skipped && task.remoteFilesystem {
+			needsRemoteRestic = true
+			break
+		}
+	}
+	if needsRemoteRestic {
+		remoteHome, err = remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+		if err != nil {
+			return result, fmt.Errorf("resolve source server home directory: %w", err)
+		}
+		remoteHome = strings.TrimSpace(remoteHome)
+		remoteResticPath, err = serverResticPath(remoteHome, serverInfo.Arch)
+		if err != nil {
+			return result, err
+		}
+		versionOutput, versionErr := remote.RunCommand(ctx, quoteRemoteShell(remoteResticPath)+" version")
+		if versionErr != nil || !strings.Contains(versionOutput, "restic "+restic.BundledVersion()) {
+			return result, fmt.Errorf("Restic %s is not installed for VPS Backup on the source server; open the server connection and install it before running this profile", restic.BundledVersion())
+		}
+	}
 	if len(tasks) == 0 {
 		return result, fmt.Errorf("profile %q has no executable backup items", profile.Name)
 	}
@@ -373,8 +407,25 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 			}
 		}
 	}
-	// Discovery and preflight are complete; stream tasks use their own SSH connections.
+	// Discovery and preflight are complete; data tasks use separate SSH sessions.
 	_ = remote.Close()
+
+	var restServer *restserver.Server
+	if needsRemoteRestic {
+		restServer, err = restserver.Start(ctx, profile.StoragePath)
+		if err != nil {
+			return result, fmt.Errorf("start local Restic REST backend: %w", err)
+		}
+		defer func() {
+			if restServer != nil {
+				restServer.Close()
+			}
+		}()
+	}
+	restServerAddress := ""
+	if restServer != nil {
+		restServerAddress = restServer.Address()
+	}
 
 	// Only reuse snapshots from an identical source, destination and task plan.
 	fingerprintData, err := json.Marshal([]any{profile.ID, profile.ServerID, profile.StoragePath, profile.Items, profile.ExcludePatterns, server.Host, server.Port, server.Username, server.HostKeyFingerprint})
@@ -382,20 +433,31 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 	hash := sha256.New()
 	_, _ = hash.Write(fingerprintData)
 	for _, task := range executableTasks {
-		data, err := json.Marshal([]any{task.filename, task.command, task.kind, task.sourcePath, task.sourceIsDir, task.databaseName, task.restoreDatabaseName, task.engine})
+		data, err := json.Marshal([]any{task.filename, task.command, task.kind, task.sourcePath, task.sourcePaths, task.excludePatterns, task.remoteFilesystem, task.expandGlobs, task.requiresRoot, task.sourceIsDir, task.databaseName, task.restoreDatabaseName, task.engine})
 		if err != nil { return result, err }
 		_, _ = hash.Write(data)
 	}
 	fingerprint := fmt.Sprintf("%x", hash.Sum(nil))
 	checkpoint := model.BackupCheckpoint{Fingerprint: fingerprint, RunID: result.RunID, StartedAt: result.StartedAt, Snapshots: map[string]string{}}
 	available := map[string]restic.Snapshot{}
+	allSnapshots, err := resticClient.Snapshots(ctx)
+	if err != nil {
+		return result, err
+	}
+	parentSnapshots := make(map[string]restic.Snapshot)
+	for _, task := range executableTasks {
+		if !task.remoteFilesystem {
+			continue
+		}
+		if parent, ok := latestTaskParentSnapshot(allSnapshots, profile.ID, server.ID, task); ok {
+			parentSnapshots[task.filename] = parent
+		}
+	}
 	if pending, ok := s.store.Snapshot().PendingBackups[profile.ID]; ok && !fresh {
 		if pending.Fingerprint != fingerprint {
 			return result, fmt.Errorf("backup plan changed; start a new backup explicitly")
 		}
-		snapshots, err := resticClient.Snapshots(ctx)
-		if err != nil { return result, err }
-		for _, snapshot := range snapshots {
+		for _, snapshot := range allSnapshots {
 			if containsTag(snapshot.Tags, "profile:"+profile.ID) && containsTag(snapshot.Tags, "server:"+server.ID) && containsTag(snapshot.Tags, "run:"+pending.RunID) {
 				if containsTag(snapshot.Tags, "kind:manifest") {
 					// The prior process may have exited after committing the manifest.
@@ -423,6 +485,11 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		progressMu.Lock()
 		backupProgress.CurrentTask = taskIndex + 1
 		backupProgress.Stage = "Передача данных"
+		backupProgress.ProcessedBytes = 0
+		backupProgress.TotalBytes = 0
+		if task.remoteFilesystem {
+			backupProgress.Stage = "Сканирование и инкрементальная передача"
+		}
 		backupProgress.CurrentItem = backupTaskProgressName(task)
 		progressMu.Unlock()
 		tags := []string{
@@ -440,14 +507,19 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		snapshotHost := server.Name + "-" + shortServerID(server.ID)
 		snapshot, reuse := available[checkpoint.Snapshots[task.filename]]
 		reuse = reuse && containsTag(snapshot.Tags, "item:"+task.item.ID) && containsTag(snapshot.Tags, "kind:"+task.kind)
-		if reuse {
+		if reuse && !task.remoteFilesystem {
 			matches := false
 			for _, name := range snapshot.Paths { if strings.TrimPrefix(name, "/") == task.filename { matches = true } }
 			reuse = matches
 		}
 		var err error
 		if !reuse {
-			snapshot, err = backupTaskStream(ctx, resticClient, sshConfig, task.filename, snapshotHost, tags, task.command)
+			if task.remoteFilesystem {
+				parentID := parentSnapshots[task.filename].ID
+				snapshot, err = backupRemoteFilesystemTask(ctx, resticClient, sshConfig, restServerAddress, remoteHome, remoteResticPath, profile.ID, password, snapshotHost, tags, parentID, task)
+			} else {
+				snapshot, err = backupTaskStream(ctx, resticClient, sshConfig, task.filename, snapshotHost, tags, task.command)
+			}
 		}
 		if err != nil {
 			if ctx.Err() != nil { return result, ctx.Err() }
@@ -487,6 +559,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 			RestorePath:         task.item.RestorePath,
 			Filename:            task.filename,
 			SourceIsDir:         task.sourceIsDir,
+			SourceFormat:        sourceFormatForTask(task),
 			SystemComponent:     task.item.SystemComponent,
 			DatabaseEngine:      task.engine,
 			DatabaseName:        task.databaseName,
@@ -496,6 +569,10 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 	}
 	if len(taskErrors) > 0 {
 		return result, fmt.Errorf("partial backup: %d of %d tasks saved; %s", result.CompletedItems, result.TotalItems, strings.Join(taskErrors, "; "))
+	}
+	if restServer != nil {
+		restServer.Close()
+		restServer = nil
 	}
 	result.CompletedAt = time.Now().UTC()
 	manifest.CompletedAt = result.CompletedAt
@@ -574,10 +651,6 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 	for _, item := range profile.Items {
 		switch item.Type {
 		case model.BackupItemFiles:
-			command, err := backup.BuildTarCommand(item.SourcePath, profile.ExcludePatterns)
-			if err != nil {
-				return nil, fmt.Errorf("prepare file item %q: %w", item.Name, err)
-			}
 			sourceTypeCommand, err := backup.BuildSourceTypeCommand(item.SourcePath)
 			if err != nil {
 				return nil, fmt.Errorf("inspect file item %q: %w", item.Name, err)
@@ -587,11 +660,14 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 				return nil, fmt.Errorf("inspect source path for item %q: %w", item.Name, err)
 			}
 			tasks = append(tasks, backupTask{
-				item:        item,
-				kind:        "files",
-				filename:    path.Join("items", item.ID, "payload.tar"),
-				command:     command,
-				sourceIsDir: strings.TrimSpace(sourceType) == "directory",
+				item:             item,
+				kind:             "files",
+				filename:         path.Join("items", item.ID, "payload.tar"),
+				sourcePath:       item.SourcePath,
+				sourcePaths:      []string{item.SourcePath},
+				excludePatterns:  append([]string{}, profile.ExcludePatterns...),
+				remoteFilesystem: true,
+				sourceIsDir:      strings.TrimSpace(sourceType) == "directory",
 			})
 
 		case model.BackupItemSystem:
@@ -612,11 +688,16 @@ func prepareBackupTasks(ctx context.Context, remote *sshclient.Client, profile m
 			}
 			for _, stream := range streams {
 				task := backupTask{
-					item:       item,
-					kind:       stream.Kind,
-					filename:   path.Join("items", item.ID, stream.Filename),
-					command:    stream.Command,
-					sourcePath: stream.SourcePath,
+					item:             item,
+					kind:             stream.Kind,
+					filename:         path.Join("items", item.ID, stream.Filename),
+					command:          stream.Command,
+					sourcePath:       stream.SourcePath,
+					sourcePaths:      append([]string{}, stream.SourcePaths...),
+					excludePatterns:  append([]string{}, stream.ExcludePatterns...),
+					remoteFilesystem: len(stream.SourcePaths) > 0,
+					expandGlobs:      len(stream.SourcePaths) > 1 || (len(stream.SourcePaths) == 1 && strings.ContainsAny(stream.SourcePaths[0], "*?[")),
+					requiresRoot:     stream.RequiresRoot,
 				}
 				if !componentPresent {
 					task.skipped = true
@@ -842,6 +923,235 @@ func backupTaskStream(
 	}
 
 	return restic.Snapshot{}, fmt.Errorf("SSH backup stream retry limit was exceeded")
+}
+
+func sourceFormatForTask(task backupTask) string {
+	if task.remoteFilesystem {
+		return "restic-filesystem"
+	}
+	return ""
+}
+
+func serverResticPath(home, architecture string) (string, error) {
+	home = strings.TrimSpace(home)
+	if !path.IsAbs(home) || strings.ContainsAny(home, string([]byte{0, 10, 13})) {
+		return "", fmt.Errorf("source server returned an invalid home directory")
+	}
+	if architecture != "x86_64" && architecture != "aarch64" && architecture != "amd64" && architecture != "arm64" {
+		return "", fmt.Errorf("remote Restic is not available for Linux architecture %q", architecture)
+	}
+	return path.Join(home, ".local", "share", "vps-backup", "tools", "restic", restic.BundledVersion(), "restic"), nil
+}
+
+func quoteRemoteShell(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+}
+
+func latestTaskParentSnapshot(snapshots []restic.Snapshot, profileID, serverID string, task backupTask) (restic.Snapshot, bool) {
+	var latest restic.Snapshot
+	found := false
+	for _, snapshot := range snapshots {
+		if !containsTag(snapshot.Tags, "profile:"+profileID) ||
+			!containsTag(snapshot.Tags, "server:"+serverID) ||
+			!containsTag(snapshot.Tags, "item:"+task.item.ID) ||
+			!containsTag(snapshot.Tags, "kind:"+task.kind) ||
+			containsTag(snapshot.Tags, "kind:manifest") ||
+			!snapshotMatchesTaskSources(snapshot, task.sourcePaths) {
+			continue
+		}
+		if !found || snapshot.Time.After(latest.Time) {
+			latest = snapshot
+			found = true
+		}
+	}
+	return latest, found
+}
+
+
+func snapshotMatchesTaskSources(snapshot restic.Snapshot, sourcePaths []string) bool {
+	for _, snapshotPath := range snapshot.Paths {
+		snapshotPath = path.Clean(snapshotPath)
+		for _, sourcePath := range sourcePaths {
+			sourcePath = path.Clean(sourcePath)
+			if sourcePath == snapshotPath {
+				return true
+			}
+			if matched, err := path.Match(sourcePath, snapshotPath); err == nil && matched {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func backupRemoteFilesystemTask(
+	ctx context.Context,
+	resticClient *restic.Client,
+	sshConfig sshclient.Config,
+	localRESTAddress string,
+	remoteHome string,
+	remoteResticPath string,
+	profileID string,
+	password string,
+	host string,
+	tags []string,
+	parentSnapshotID string,
+	task backupTask,
+) (restic.Snapshot, error) {
+	const maxAttempts = 2
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return restic.Snapshot{}, err
+		}
+		remote, _, err := sshclient.Dial(sshConfig)
+		if err != nil {
+			if attempt == maxAttempts || !sshclient.IsRetryableTransportError(err) {
+				return restic.Snapshot{}, &backupConnectionError{err: err, retryAttempted: attempt > 1}
+			}
+		} else {
+			forward, forwardErr := remote.ForwardLocal(ctx, localRESTAddress)
+			if forwardErr != nil {
+				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(forwardErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(forwardErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: forwardErr, retryAttempted: attempt > 1}
+				}
+				return restic.Snapshot{}, fmt.Errorf("open reverse SSH tunnel to local Restic repository: %w", forwardErr)
+			}
+			credentialDirectory := path.Join(remoteHome, ".cache", "vps-backup", "credentials")
+			_, mkdirErr := remote.RunCommand(ctx, "umask 077; mkdir -p -- "+quoteRemoteShell(credentialDirectory)+" && chmod 700 -- "+quoteRemoteShell(credentialDirectory))
+			if mkdirErr != nil {
+				_ = forward.Close()
+				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(mkdirErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(mkdirErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: mkdirErr, retryAttempted: attempt > 1}
+				}
+				return restic.Snapshot{}, fmt.Errorf("prepare temporary Restic credentials directory: %w", mkdirErr)
+			}
+			passwordFile := path.Join(credentialDirectory, "restic-"+uuid.NewString()+".password")
+			if uploadErr := remote.UploadFile(ctx, passwordFile, []byte(password), 0600); uploadErr != nil {
+				_ = forward.Close()
+				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(uploadErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(uploadErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: uploadErr, retryAttempted: attempt > 1}
+				}
+				return restic.Snapshot{}, fmt.Errorf("upload temporary Restic repository password: %w", uploadErr)
+			}
+			repositoryURL := "rest:http://" + forward.RemoteAddress() + "/"
+			cacheDirectory := path.Join(remoteHome, ".cache", "vps-backup", "restic", profileID)
+			command, commandErr := backup.BuildResticBackupCommand(backup.ResticBackupCommand{
+				BinaryPath:      remoteResticPath,
+				RepositoryURL:   repositoryURL,
+				PasswordFile:    passwordFile,
+				CacheDirectory:  cacheDirectory,
+				Host:            host,
+				Tags:            tags,
+				ParentSnapshot:  parentSnapshotID,
+				ExcludePatterns: task.excludePatterns,
+				SourcePaths:     task.sourcePaths,
+				ExpandGlobs:     task.expandGlobs,
+				RequiresRoot:    task.requiresRoot,
+			})
+			if commandErr != nil {
+				_ = remote.RemoveFile(passwordFile)
+				_ = forward.Close()
+				_ = remote.Close()
+				return restic.Snapshot{}, commandErr
+			}
+			output := restic.NewBackupOutput(func(status restic.BackupStatus) {
+				progressMu.Lock()
+				if status.BytesDone > 0 {
+					backupProgress.ProcessedBytes = status.BytesDone
+				}
+				if status.TotalBytes > 0 {
+					backupProgress.TotalBytes = status.TotalBytes
+				}
+				if status.DataAdded > 0 {
+					backupProgress.AddedBytes += status.DataAdded
+					backupProgress.Bytes += status.DataAdded
+				}
+				progressMu.Unlock()
+			})
+			streamErr := remote.StreamCommand(ctx, command, output)
+			_ = remote.RemoveFile(passwordFile)
+			_ = forward.Close()
+			_ = remote.Close()
+			if streamErr == nil {
+				return output.Snapshot()
+			}
+			if ctx.Err() != nil {
+				return restic.Snapshot{}, ctx.Err()
+			}
+			if !sshclient.IsRetryableTransportError(streamErr) {
+				return restic.Snapshot{}, streamErr
+			}
+			if attempt == maxAttempts {
+				return restic.Snapshot{}, &backupConnectionError{err: streamErr, retryAttempted: true}
+			}
+			// The remote command may have committed the snapshot just before SSH was lost.
+			if snapshots, snapshotErr := resticClient.Snapshots(ctx); snapshotErr == nil {
+				if committed, ok := latestSnapshotWithTags(snapshots, tags); ok {
+					return committed, nil
+				}
+			}
+		}
+
+		if err := waitForBackupRetry(ctx); err != nil {
+			return restic.Snapshot{}, err
+		}
+	}
+	return restic.Snapshot{}, fmt.Errorf("remote Restic backup retry limit was exceeded")
+}
+
+
+func waitForBackupRetry(ctx context.Context) error {
+	progressMu.Lock()
+	backupProgress.Stage = "Повторное подключение SSH (попытка 2/2)"
+	progressMu.Unlock()
+	retryDelay := time.NewTimer(time.Second)
+	defer retryDelay.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-retryDelay.C:
+		return nil
+	}
+}
+
+func latestSnapshotWithTags(snapshots []restic.Snapshot, requiredTags []string) (restic.Snapshot, bool) {
+	var latest restic.Snapshot
+	found := false
+	for _, snapshot := range snapshots {
+		matches := true
+		for _, tag := range requiredTags {
+			if !containsTag(snapshot.Tags, tag) {
+				matches = false
+				break
+			}
+		}
+		if matches && (!found || snapshot.Time.After(latest.Time)) {
+			latest = snapshot
+			found = true
+		}
+	}
+	return latest, found
 }
 
 func firstNonEmpty(values ...string) string {

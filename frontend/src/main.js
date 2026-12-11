@@ -326,6 +326,7 @@ Alpine.data("app", () => ({
   serverForm: {},
   connectionResult: null,
   connectionBusy: false,
+  resticInstallBusy: false,
   formError: "",
   profileFormOpen: false,
   profileForm: {},
@@ -345,6 +346,7 @@ Alpine.data("app", () => ({
   backupProgressSpeed: 0,
   backupProgressLastBytes: 0,
   backupProgressLastAt: 0,
+  backupProgressLastMetric: "",
   historyPassword: "",
   historyRepositoryStatus: null,
   profilePathsText: "",
@@ -544,6 +546,22 @@ Alpine.data("app", () => ({
     }
   },
 
+  async installServerRestic() {
+    if (!this.connectionResult?.connected || this.connectionResult?.resticInstalled || this.resticInstallBusy) return;
+    this.resticInstallBusy = true;
+    this.formError = "";
+    try {
+      this.connectionResult = await AppService.InstallServerRestic({
+        ...this.serverForm,
+        port: Number(this.serverForm.port || 22)
+      });
+    } catch (error) {
+      this.formError = this.errorMessage(error);
+    } finally {
+      this.resticInstallBusy = false;
+    }
+  },
+
   async trustObservedFingerprint() {
     if (!this.connectionResult?.hostKeyFingerprint) return;
     this.serverForm.hostKeyFingerprint = this.connectionResult.hostKeyFingerprint;
@@ -621,6 +639,7 @@ Alpine.data("app", () => ({
       });
     }
     try {
+      await AppService.CheckServerRequirements(profile.serverId);
       await AppService.SaveProfile({ ...profile, items });
       await this.refresh();
       this.browserOpen = false;
@@ -868,6 +887,7 @@ Alpine.data("app", () => ({
     const excludePatterns = this.profileExcludesText.split("\n").map(item => item.trim()).filter(Boolean);
     this.profileSaveBusy = true;
     try {
+      await AppService.CheckServerRequirements(this.profileForm.serverId);
       await AppService.SaveProfile({
         ...this.profileForm,
         items,
@@ -927,6 +947,7 @@ Alpine.data("app", () => ({
     this.backupProgressSpeed = 0;
     this.backupProgressLastBytes = 0;
     this.backupProgressLastAt = 0;
+    this.backupProgressLastMetric = "";
     let progressTimer;
     try {
       if (!this.backupRepositoryStatus?.unlocked) {
@@ -945,8 +966,15 @@ Alpine.data("app", () => ({
           const progress = await AppService.GetBackupProgress(this.backupForm.profileId);
           if (!this.backupBusy) return;
           const now = Date.now();
-          const bytes = Number(progress?.bytes || 0);
-          if (this.backupProgressLastAt > 0 && now > this.backupProgressLastAt) {
+          const scanning = Number(progress?.processedBytes || 0) > 0;
+          const metric = (progress?.currentItem || "") + (scanning ? ":scan" : ":stream");
+          const bytes = Number(scanning ? progress?.processedBytes || 0 : progress?.bytes || 0);
+          if (metric !== this.backupProgressLastMetric) {
+            this.backupProgressSpeed = 0;
+            this.backupProgressLastBytes = bytes;
+            this.backupProgressLastAt = now;
+            this.backupProgressLastMetric = metric;
+          } else if (this.backupProgressLastAt > 0 && now > this.backupProgressLastAt) {
             const measured = Math.max(0, (bytes - this.backupProgressLastBytes) * 1000 / (now - this.backupProgressLastAt));
             this.backupProgressSpeed = measured === 0 ? 0 : (this.backupProgressSpeed ? this.backupProgressSpeed * 0.7 + measured * 0.3 : measured);
           }

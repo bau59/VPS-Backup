@@ -14,9 +14,12 @@ type SystemStream struct {
 	Filename        string
 	Kind            string
 	SourcePath      string
+	SourcePaths     []string
+	ExcludePatterns []string
 	Command         string
 	Optional        bool
 	PresenceCommand string
+	RequiresRoot    bool
 }
 
 func BuildSystemComponentStreams(component string, excludes []string) ([]SystemStream, error) {
@@ -27,11 +30,14 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 			return SystemStream{}, err
 		}
 		return SystemStream{
-			Name:       name,
-			Filename:   filename,
-			Kind:       kind,
-			SourcePath: strings.Join(absolutePaths(paths), ", "),
-			Command:    command,
+			Name:             name,
+			Filename:         filename,
+			Kind:             kind,
+			SourcePath:       strings.Join(absolutePaths(paths), ", "),
+			SourcePaths:      absolutePaths(paths),
+			ExcludePatterns: append([]string{}, patterns...),
+			Command:          command,
+			RequiresRoot:     true,
 		}, nil
 	}
 
@@ -117,12 +123,22 @@ func BuildSystemComponentStreams(component string, excludes []string) ([]SystemS
 		if err != nil {
 			return nil, err
 		}
+		resticExcludes := append([]string{}, excludes...)
+		for _, pattern := range patterns[len(excludes):] {
+			pattern = strings.TrimPrefix(pattern, "./")
+			if pattern != "" {
+				resticExcludes = append(resticExcludes, "/"+strings.TrimPrefix(pattern, "/"))
+			}
+		}
 		return []SystemStream{{
-			Name:       "Server filesystem",
-			Filename:   "server-files.tar",
-			Kind:       "system-server-files",
-			SourcePath: "/",
-			Command:    requireRoot(command),
+			Name:             "Server filesystem",
+			Filename:         "server-files.tar",
+			Kind:             "system-server-files",
+			SourcePath:       "/",
+			SourcePaths:      []string{"/"},
+			ExcludePatterns: resticExcludes,
+			Command:          requireRoot(command),
+			RequiresRoot:     true,
 		}}, nil
 
 	case model.SystemComponentCaddy:

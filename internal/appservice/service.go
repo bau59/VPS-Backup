@@ -5,6 +5,7 @@ import (
 	"github.com/bau59/vps-backup/internal/backup"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/bau59/vps-backup/internal/config"
 	"github.com/bau59/vps-backup/internal/model"
+	"github.com/bau59/vps-backup/internal/restic"
 	"github.com/bau59/vps-backup/internal/securestore"
 	"github.com/bau59/vps-backup/internal/sshclient"
 	"github.com/google/uuid"
@@ -289,6 +291,32 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 	if err != nil {
 		return model.ConnectionResult{}, err
 	}
+	checkCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	resticInstalled, resticVersion, resticPath, resticErr := inspectRemoteRestic(checkCtx, client, info)
+	reverseForwardAvailable, reverseForwardErr := checkReverseForward(checkCtx, client)
+	home, homeErr := client.RunCommand(checkCtx, "printf '%s\\n' \"$HOME\"")
+	sftpAvailable := false
+	var sftpErr error
+	if homeErr != nil {
+		sftpErr = homeErr
+	} else {
+		sftpAvailable, sftpErr = checkSFTP(checkCtx, client, strings.TrimSpace(home))
+	}
+	message := "SSH connection verified"
+	if resticInstalled {
+		message += "; Restic " + restic.BundledVersion() + " is ready"
+	} else if resticErr != nil {
+		message += "; Restic check: " + resticErr.Error()
+	} else {
+		message += "; Restic " + restic.BundledVersion() + " must be installed before creating a profile"
+	}
+	if reverseForwardErr != nil {
+		message += "; reverse SSH forwarding unavailable: " + reverseForwardErr.Error()
+	}
+	if sftpErr != nil {
+		message += "; SFTP unavailable: " + sftpErr.Error()
+	}
 
 	return model.ConnectionResult{
 		Connected:          true,
@@ -297,8 +325,218 @@ func (s *AppService) TestConnection(input model.ServerInput) (model.ConnectionRe
 		OperatingSystem:    info.OS,
 		Architecture:       info.Arch,
 		UID:                info.UID,
-		Message:            "SSH connection verified",
+		ResticInstalled:    resticInstalled,
+		ResticVersion:      resticVersion,
+		ResticPath:              resticPath,
+		ReverseForwardAvailable: reverseForwardAvailable,
+		SFTPAvailable:           sftpAvailable,
+		Message:                 message,
 	}, nil
+}
+
+
+func (s *AppService) InstallServerRestic(input model.ServerInput) (model.ConnectionResult, error) {
+	if err := validateServerInput(input, false); err != nil {
+		return model.ConnectionResult{}, err
+	}
+	cfg, err := s.sshConfig(input)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	remote, fingerprint, err := sshclient.Dial(cfg)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	defer remote.Close()
+
+	info, err := remote.Inspect()
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	if !strings.EqualFold(info.OS, "Linux") {
+		return model.ConnectionResult{}, fmt.Errorf("VPS Backup currently installs its managed Restic binary on Linux servers only")
+	}
+	architecture, err := remoteResticArchitecture(info.Arch)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	binary, err := restic.RemoteLinuxBinaryPath(architecture)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	data, err := os.ReadFile(binary)
+	if err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("read bundled Restic binary: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	home = strings.TrimSpace(home)
+	remotePath, err := serverResticPath(home, info.Arch)
+	if err != nil {
+		return model.ConnectionResult{}, err
+	}
+	remoteDirectory := path.Dir(remotePath)
+	if _, err := remote.RunCommand(ctx, "umask 077; mkdir -p -- "+quoteRemoteShell(remoteDirectory)+" && chmod 700 -- "+quoteRemoteShell(remoteDirectory)); err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("prepare Restic installation directory: %w", err)
+	}
+	if err := remote.UploadFile(ctx, remotePath, data, 0700); err != nil {
+		return model.ConnectionResult{}, fmt.Errorf("upload Restic to source server: %w", err)
+	}
+	versionOutput, err := remote.RunCommand(ctx, quoteRemoteShell(remotePath)+" version")
+	if err != nil || !strings.Contains(versionOutput, "restic "+restic.BundledVersion()) {
+		if err != nil {
+			return model.ConnectionResult{}, fmt.Errorf("verify Restic installation: %w", err)
+		}
+		return model.ConnectionResult{}, fmt.Errorf("installed Restic version does not match bundled version %s: %s", restic.BundledVersion(), strings.TrimSpace(versionOutput))
+	}
+	reverseForwardAvailable, forwardErr := checkReverseForward(ctx, remote)
+	sftpAvailable, sftpErr := checkSFTP(ctx, remote, home)
+	message := "SSH connection verified; Restic installed successfully"
+	if forwardErr != nil {
+		message += "; reverse SSH forwarding unavailable: " + forwardErr.Error()
+	}
+	if sftpErr != nil {
+		message += "; SFTP unavailable: " + sftpErr.Error()
+	}
+	return model.ConnectionResult{
+		Connected:               true,
+		HostKeyFingerprint:      fingerprint,
+		Hostname:                info.Hostname,
+		OperatingSystem:         info.OS,
+		Architecture:            info.Arch,
+		UID:                     info.UID,
+		ResticInstalled:         true,
+		ResticVersion:           strings.TrimSpace(versionOutput),
+		ResticPath:              remotePath,
+		ReverseForwardAvailable: reverseForwardAvailable,
+		SFTPAvailable:           sftpAvailable,
+		Message:                 message,
+	}, nil
+}
+
+
+func (s *AppService) CheckServerRequirements(serverID string) error {
+	server, err := s.findServer(serverID)
+	if err != nil {
+		return fmt.Errorf("select a source server: %w", err)
+	}
+	return s.checkServerResticInstalled(server)
+}
+
+func (s *AppService) checkServerResticInstalled(server model.Server) error {
+	cfg, err := s.sshConfig(model.ServerInput{
+		ID: server.ID, Host: server.Host, Port: server.Port, Username: server.Username,
+		AuthMethod: server.AuthMethod, PrivateKeyPath: server.PrivateKeyPath,
+		HostKeyFingerprint: server.HostKeyFingerprint,
+	})
+	if err != nil {
+		return err
+	}
+	remote, _, err := sshclient.Dial(cfg)
+	if err != nil {
+		return err
+	}
+	defer remote.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	info, err := remote.Inspect()
+	if err != nil {
+		return err
+	}
+	installed, _, _, checkErr := inspectRemoteRestic(ctx, remote, info)
+	if checkErr != nil {
+		return checkErr
+	}
+	if !installed {
+		return fmt.Errorf("Restic %s is not installed on server %q; install it in the server connection before creating a profile", restic.BundledVersion(), server.Name)
+	}
+	if _, err := checkReverseForward(ctx, remote); err != nil {
+		return fmt.Errorf("SSH reverse port forwarding is required for incremental backups on server %q: %w", server.Name, err)
+	}
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	if _, err := checkSFTP(ctx, remote, strings.TrimSpace(home)); err != nil {
+		return fmt.Errorf("SFTP is required to send temporary Restic credentials on server %q: %w", server.Name, err)
+	}
+	return nil
+}
+
+
+
+func checkSFTP(ctx context.Context, remote *sshclient.Client, home string) (bool, error) {
+	home = strings.TrimSpace(home)
+	if !path.IsAbs(home) || strings.ContainsAny(home, string([]byte{0, 10, 13})) {
+		return false, fmt.Errorf("source server returned an invalid home directory")
+	}
+	directory := path.Join(home, ".cache", "vps-backup", "credentials")
+	if _, err := remote.RunCommand(ctx, "umask 077; mkdir -p -- "+quoteRemoteShell(directory)+" && chmod 700 -- "+quoteRemoteShell(directory)); err != nil {
+		return false, fmt.Errorf("prepare SFTP test directory: %w", err)
+	}
+	filename := path.Join(directory, fmt.Sprintf(".sftp-check-%d", time.Now().UnixNano()))
+	if err := remote.UploadFile(ctx, filename, []byte("ok"), 0600); err != nil {
+		return false, err
+	}
+	if err := remote.RemoveFile(filename); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func checkReverseForward(ctx context.Context, remote *sshclient.Client) (bool, error) {
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return false, fmt.Errorf("reserve local forwarding probe port: %w", err)
+	}
+	address := probe.Addr().String()
+	forward, err := remote.ForwardLocal(ctx, address)
+	_ = probe.Close()
+	if err != nil {
+		return false, err
+	}
+	if err := forward.Close(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func inspectRemoteRestic(ctx context.Context, remote *sshclient.Client, info sshclient.ServerInfo) (bool, string, string, error) {
+	if !strings.EqualFold(info.OS, "Linux") {
+		return false, "", "", fmt.Errorf("incremental file backup currently requires a Linux source server")
+	}
+	home, err := remote.RunCommand(ctx, "printf '%s\\n' \"$HOME\"")
+	if err != nil {
+		return false, "", "", fmt.Errorf("resolve source server home directory: %w", err)
+	}
+	remotePath, err := serverResticPath(strings.TrimSpace(home), info.Arch)
+	if err != nil {
+		return false, "", "", err
+	}
+	output, err := remote.RunCommand(ctx, "if [ -x "+quoteRemoteShell(remotePath)+" ]; then "+quoteRemoteShell(remotePath)+" version; else printf 'missing\\n'; fi")
+	if err != nil {
+		return false, "", remotePath, fmt.Errorf("check managed Restic installation: %w", err)
+	}
+	version := strings.TrimSpace(output)
+	if !strings.Contains(version, "restic "+restic.BundledVersion()) {
+		return false, version, remotePath, nil
+	}
+	return true, version, remotePath, nil
+}
+
+func remoteResticArchitecture(value string) (string, error) {
+	switch strings.TrimSpace(value) {
+	case "x86_64", "amd64":
+		return "amd64", nil
+	case "aarch64", "arm64":
+		return "arm64", nil
+	default:
+		return "", fmt.Errorf("VPS Backup Restic installation does not support Linux architecture %q", value)
+	}
 }
 
 func (s *AppService) SaveServer(input model.ServerInput) (model.Server, error) {

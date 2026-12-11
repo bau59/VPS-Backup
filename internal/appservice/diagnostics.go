@@ -73,6 +73,34 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer remoteCancel()
 	add("SSH", "ok", "Подключение установлено.")
+	if output, tarErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); tarErr != nil || strings.TrimSpace(output) != "available" {
+		add("tar для восстановления", "error", "На сервере не найден tar; восстановление файловых снимков будет недоступно.")
+	} else {
+		add("tar для восстановления", "ok", "Доступен.")
+	}
+	serverInfo, inspectErr := remote.Inspect()
+	if inspectErr != nil {
+		add("Restic на VPS", "error", inspectErr.Error())
+	} else if installed, version, _, checkErr := inspectRemoteRestic(remoteCtx, remote, serverInfo); checkErr != nil {
+		add("Restic на VPS", "error", checkErr.Error())
+	} else if !installed {
+		add("Restic на VPS", "error", "Установите Restic "+restic.BundledVersion()+" через форму подключения сервера.")
+	} else {
+		add("Restic на VPS", "ok", "Установлен: "+version)
+	}
+	if _, forwardErr := checkReverseForward(remoteCtx, remote); forwardErr != nil {
+		add("Обратный SSH-туннель", "error", forwardErr.Error())
+	} else {
+		add("Обратный SSH-туннель", "ok", "Разрешён; локальный REST backend будет доступен только через SSH.")
+	}
+	home, homeErr := remote.RunCommand(remoteCtx, "printf '%s\\n' \"$HOME\"")
+	if homeErr != nil {
+		add("SFTP", "error", homeErr.Error())
+	} else if _, sftpErr := checkSFTP(remoteCtx, remote, strings.TrimSpace(home)); sftpErr != nil {
+		add("SFTP", "error", sftpErr.Error())
+	} else {
+		add("SFTP", "ok", "Доступен для временных учётных файлов.")
+	}
 
 	uid, uidErr := remote.RunCommand(remoteCtx, "id -u")
 	isRoot := uidErr == nil && strings.TrimSpace(uid) == "0"
@@ -80,9 +108,6 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 	for _, item := range profile.Items {
 		switch item.Type {
 		case model.BackupItemFiles:
-			if output, checkErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); checkErr != nil || strings.TrimSpace(output) != "available" {
-				add("tar", "error", "На сервере не найден tar.")
-			}
 			sizeCommand, sizeErr := backup.BuildSourceSizeCommand(item.SourcePath)
 			if sizeErr == nil {
 				if output, sizeRunErr := remote.RunCommand(remoteCtx, sizeCommand); sizeRunErr == nil {
@@ -126,9 +151,6 @@ func (s *AppService) CheckProfile(profileID string) (report model.PreflightRepor
 			}
 		case model.BackupItemSystem:
 			hasSystem = true
-			if output, checkErr := remote.RunCommand(remoteCtx, "command -v tar >/dev/null 2>&1 && printf 'available\\n' || printf 'missing\\n'"); checkErr != nil || strings.TrimSpace(output) != "available" {
-				add("tar", "error", "На сервере не найден tar.")
-			}
 			command, buildErr := backup.BuildSystemComponentCheckCommand(item.SystemComponent)
 			if buildErr != nil { add(item.Name, "error", buildErr.Error()); continue }
 			output, runErr := remote.RunCommand(remoteCtx, command)

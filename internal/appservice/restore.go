@@ -240,6 +240,13 @@ func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID 
 			return result, fmt.Errorf("prepare restore for %q: %w", item.Name, err)
 		}
 		err = remote.RunCommandWithInput(ctx, command, func(destination io.Writer) error {
+			if item.SourceFormat == "restic-filesystem" {
+				sourcePath := item.SourcePath
+				if item.Type == model.BackupItemSystem {
+					sourcePath = "/"
+				}
+				return resticClient.DumpArchiveTo(ctx, item.SnapshotID, sourcePath, restoreProgressWriter{destination})
+			}
 			return resticClient.DumpTo(ctx, item.SnapshotID, item.Filename, restoreProgressWriter{destination})
 		})
 		if err != nil {

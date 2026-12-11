@@ -238,6 +238,26 @@ func (c *Client) DumpTo(ctx context.Context, snapshotID, filename string, destin
 	return nil
 }
 
+func (c *Client) DumpArchiveTo(ctx context.Context, snapshotID, sourcePath string, destination io.Writer) error {
+	if !validSnapshotID(snapshotID) {
+		return fmt.Errorf("invalid Restic snapshot ID")
+	}
+	if !filepath.IsAbs(sourcePath) || strings.ContainsAny(sourcePath, string([]byte{0, 10, 13})) {
+		return fmt.Errorf("Restic archive source path must be absolute")
+	}
+	if destination == nil {
+		return fmt.Errorf("Restic dump destination is required")
+	}
+	cmd := c.command(ctx, "dump", "--archive", "tar", snapshotID, filepath.ToSlash(sourcePath))
+	var stderr limitedBuffer
+	cmd.Stdout = destination
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return commandError("dump archive "+sourcePath, err, stderr.String())
+	}
+	return nil
+}
+
 func validSnapshotID(value string) bool {
 	if len(value) < 8 || len(value) > 64 {
 		return false
@@ -297,7 +317,7 @@ func (c *Client) BackupStream(
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("open Restic stdin: %w", err)
 	}
-	var stdout backupOutput
+	var stdout BackupOutput
 	var stderr limitedBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -381,20 +401,34 @@ func commandError(operation string, err error, stderr string) error {
 }
 
 func parseBackupSnapshot(output []byte) (Snapshot, error) {
-	var result backupOutput
+	var result BackupOutput
 	if _, err := result.Write(output); err != nil {
 		return Snapshot{}, err
 	}
 	return result.Snapshot()
 }
 
-type backupOutput struct {
+type BackupStatus struct {
+	BytesDone   int64
+	TotalBytes  int64
+	FilesDone   int64
+	TotalFiles  int64
+	PercentDone float64
+	DataAdded   int64
+}
+
+type BackupOutput struct {
 	pending    []byte
 	snapshotID string
 	parseErr   error
+	onStatus   func(BackupStatus)
 }
 
-func (w *backupOutput) Write(value []byte) (int, error) {
+func NewBackupOutput(onStatus func(BackupStatus)) *BackupOutput {
+	return &BackupOutput{onStatus: onStatus}
+}
+
+func (w *BackupOutput) Write(value []byte) (int, error) {
 	originalLength := len(value)
 	if w.parseErr != nil {
 		return originalLength, nil
@@ -409,7 +443,7 @@ func (w *backupOutput) Write(value []byte) (int, error) {
 			}
 			break
 		}
-		line := bytes.TrimSpace(w.pending[:index])
+		line := append([]byte(nil), bytes.TrimSpace(w.pending[:index])...)
 		w.pending = append(w.pending[:0], w.pending[index+1:]...)
 		w.parseLine(line)
 		if w.parseErr != nil {
@@ -420,12 +454,19 @@ func (w *backupOutput) Write(value []byte) (int, error) {
 	return originalLength, nil
 }
 
-func (w *backupOutput) parseLine(line []byte) {
+func (w *BackupOutput) parseLine(line []byte) {
 	if len(line) == 0 {
 		return
 	}
 	var event struct {
-		SnapshotID string `json:"snapshot_id"`
+		MessageType string  `json:"message_type"`
+		SnapshotID  string  `json:"snapshot_id"`
+		BytesDone   int64   `json:"bytes_done"`
+		TotalBytes  int64   `json:"total_bytes"`
+		FilesDone   int64   `json:"files_done"`
+		TotalFiles  int64   `json:"total_files"`
+		PercentDone float64 `json:"percent_done"`
+		DataAdded   int64   `json:"data_added"`
 	}
 	if err := json.Unmarshal(line, &event); err != nil {
 		return
@@ -433,9 +474,21 @@ func (w *backupOutput) parseLine(line []byte) {
 	if event.SnapshotID != "" {
 		w.snapshotID = event.SnapshotID
 	}
+	if event.MessageType == "status" && w.onStatus != nil {
+		w.onStatus(BackupStatus{
+			BytesDone: event.BytesDone,
+			TotalBytes: event.TotalBytes,
+			FilesDone: event.FilesDone,
+			TotalFiles: event.TotalFiles,
+			PercentDone: event.PercentDone,
+		})
+	}
+	if event.MessageType == "summary" && w.onStatus != nil {
+		w.onStatus(BackupStatus{DataAdded: event.DataAdded})
+	}
 }
 
-func (w *backupOutput) Snapshot() (Snapshot, error) {
+func (w *BackupOutput) Snapshot() (Snapshot, error) {
 	if w.parseErr != nil {
 		return Snapshot{}, fmt.Errorf("read Restic backup result: %w", w.parseErr)
 	}

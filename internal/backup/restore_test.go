@@ -9,6 +9,23 @@ import (
 	"github.com/bau59/vps-backup/internal/model"
 )
 
+func TestBuildResticFileRestoreCommand(t *testing.T) {
+	directoryCommand, err := BuildResticFileRestoreCommand("/home/bau/apps/site", "/restore/site", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(directoryCommand, "--strip-components=4") {
+		t.Fatalf("directory restore command does not strip the source path prefix: %s", directoryCommand)
+	}
+	fileCommand, err := BuildResticFileRestoreCommand("/etc/caddy/Caddyfile", "/restore/Caddyfile", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fileCommand, "--strip-components=2") || !strings.Contains(fileCommand, "Caddyfile") {
+		t.Fatalf("file restore command does not select the original file: %s", fileCommand)
+	}
+}
+
 func TestBuildFileRestoreCommand(t *testing.T) {
 	directoryCommand, err := BuildFileRestoreCommand("/srv/app", "/var/www/app", true)
 	if err != nil {
@@ -165,8 +182,13 @@ func TestRestoreCommandsHaveValidShellSyntax(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	resticDirectory, resticErr := BuildResticFileRestoreCommand("/srv/app", "/var/www/app", true)
+	if resticErr != nil {
+		t.Fatal(resticErr)
+	}
 	commands := []string{
 		fileDirectory,
+		resticDirectory,
 		fileSingle,
 		mysql,
 		postgres,

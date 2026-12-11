@@ -12,6 +12,9 @@ import (
 func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
 	switch item.Type {
 	case model.BackupItemFiles:
+		if item.SourceFormat == "restic-filesystem" {
+			return BuildResticFileRestoreCommand(item.SourcePath, item.RestorePath, item.SourceIsDir)
+		}
 		return BuildFileRestoreCommand(item.SourcePath, item.RestorePath, item.SourceIsDir)
 
 	case model.BackupItemDatabase:
@@ -42,6 +45,48 @@ func BuildRestoreCommand(item model.BackupManifestItem) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported restore item type %q", item.Type)
 	}
+}
+
+
+func BuildResticFileRestoreCommand(sourcePath, restorePath string, sourceIsDir bool) (string, error) {
+	sourcePath, err := validateAbsoluteRestorePath(sourcePath)
+	if err != nil {
+		return "", fmt.Errorf("source path: %w", err)
+	}
+	restorePath, err = validateAbsoluteRestorePath(restorePath)
+	if err != nil {
+		return "", fmt.Errorf("restore path: %w", err)
+	}
+	if restorePath == "/" {
+		return "", fmt.Errorf("file restore destination cannot be the filesystem root")
+	}
+
+	trimmedSource := strings.TrimPrefix(sourcePath, "/")
+	stripComponents := len(strings.Split(trimmedSource, "/"))
+	if !sourceIsDir {
+		stripComponents--
+	}
+	if stripComponents < 0 {
+		stripComponents = 0
+	}
+	parent := path.Dir(restorePath)
+	tempPattern := path.Join(parent, ".vps-backup-restore.XXXXXX")
+	var command strings.Builder
+	command.WriteString(requireRoot("mkdir -p -- " + shellQuote(parent) + " || exit 1; "))
+	command.WriteString("tmp=$(mktemp -d " + shellQuote(tempPattern) + ") || exit 1; ")
+	command.WriteString("if ! tar --extract --file=- --directory=\"$tmp\" --strip-components=" + strconv.Itoa(stripComponents) + " --numeric-owner --same-owner --same-permissions --acls --xattrs; then rm -rf -- \"$tmp\"; exit 1; fi; ")
+	command.WriteString("backup=" + shellQuote(restorePath+".pre-restore.") + "$(date +%s).$; ")
+	command.WriteString("if [ -e " + shellQuote(restorePath) + " ] || [ -L " + shellQuote(restorePath) + " ]; then mv -- " + shellQuote(restorePath) + " \"$backup\" || { rm -rf -- \"$tmp\"; exit 1; }; fi; ")
+	if sourceIsDir {
+		command.WriteString("if ! mv -- \"$tmp\" " + shellQuote(restorePath) + "; then ")
+	} else {
+		sourceFile := "\"$tmp/\"" + shellQuote(path.Base(sourcePath))
+		command.WriteString("if [ ! -e " + sourceFile + " ] && [ ! -L " + sourceFile + " ]; then echo 'restored archive does not contain expected file' >&2; rm -rf -- \"$tmp\"; exit 1; fi; ")
+		command.WriteString("if ! mv -- " + sourceFile + " " + shellQuote(restorePath) + "; then ")
+	}
+	command.WriteString("if [ -e \"$backup\" ] || [ -L \"$backup\" ]; then mv -- \"$backup\" " + shellQuote(restorePath) + "; fi; ")
+	command.WriteString("rm -rf -- \"$tmp\"; exit 1; fi; rm -rf -- \"$tmp\"")
+	return command.String(), nil
 }
 
 func BuildFileRestoreCommand(sourcePath, restorePath string, sourceIsDir bool) (string, error) {

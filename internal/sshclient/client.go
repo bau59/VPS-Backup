@@ -3,7 +3,9 @@ package sshclient
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -261,7 +264,7 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 	}
 	session, err := c.client.NewSession()
 	if err != nil {
-		return "", fmt.Errorf("open SSH command session: %w", err)
+		return "", wrapTransportError("open SSH command session", err)
 	}
 	defer session.Close()
 
@@ -270,7 +273,7 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 	session.Stderr = &stderr
 
 	if err := session.Start(command); err != nil {
-		return "", fmt.Errorf("start remote command: %w", err)
+		return "", wrapTransportError("start remote command", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() {
 		_ = session.Close()
@@ -282,6 +285,9 @@ func (c *Client) RunCommand(ctx context.Context, command string) (string, error)
 		return "", err
 	}
 	if waitErr != nil {
+		if isTransportFailure(waitErr) {
+			return "", wrapTransportError("wait for remote command", waitErr)
+		}
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			return "", fmt.Errorf("remote command failed: %w", waitErr)
@@ -301,13 +307,13 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 
 	session, err := c.client.NewSession()
 	if err != nil {
-		return fmt.Errorf("open SSH restore session: %w", err)
+		return wrapTransportError("open SSH restore session", err)
 	}
 	defer session.Close()
 
 	stdin, err := session.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("open remote command stdin: %w", err)
+		return wrapTransportError("open remote command stdin", err)
 	}
 	var stdout, stderr limitedBuffer
 	session.Stdout = &stdout
@@ -315,7 +321,7 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 
 	if err := session.Start(command); err != nil {
 		_ = stdin.Close()
-		return fmt.Errorf("start remote restore command: %w", err)
+		return wrapTransportError("start remote restore command", err)
 	}
 	stopCancel := context.AfterFunc(ctx, func() {
 		_ = session.Close()
@@ -333,12 +339,15 @@ func (c *Client) RunCommandWithInput(ctx context.Context, command string, stream
 		return err
 	}
 	if streamErr != nil {
-		return fmt.Errorf("stream restore data to remote command: %w", streamErr)
+		return wrapTransportError("stream restore data to remote command", streamErr)
 	}
 	if closeErr != nil {
-		return fmt.Errorf("close remote restore input: %w", closeErr)
+		return wrapTransportError("close remote restore input", closeErr)
 	}
 	if waitErr != nil {
+		if isTransportFailure(waitErr) {
+			return wrapTransportError("wait for remote restore command", waitErr)
+		}
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			return fmt.Errorf("remote restore command failed: %w", waitErr)
@@ -398,6 +407,181 @@ func (c *Client) StreamCommand(ctx context.Context, command string, destination 
 			return fmt.Errorf("remote stream command failed: %w", waitErr)
 		}
 		return fmt.Errorf("remote stream command failed: %w: %s", waitErr, message)
+	}
+	return nil
+}
+
+
+func (c *Client) UploadFile(ctx context.Context, remotePath string, data []byte, mode os.FileMode) error {
+	if !path.IsAbs(remotePath) || strings.ContainsAny(remotePath, string([]byte{0, 10, 13})) {
+		return fmt.Errorf("remote upload path must be absolute")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	client, err := sftp.NewClient(c.client)
+	if err != nil {
+		return wrapTransportError("open SFTP upload session", err)
+	}
+	stopCancel := context.AfterFunc(ctx, func() { _ = client.Close() })
+	defer func() {
+		stopCancel()
+		_ = client.Close()
+	}()
+
+	if err := client.MkdirAll(path.Dir(remotePath)); err != nil {
+		return wrapTransportError("create remote upload directory", err)
+	}
+	random := make([]byte, 8)
+	if _, err := rand.Read(random); err != nil {
+		return fmt.Errorf("generate remote upload temporary name: %w", err)
+	}
+	temporaryPath := remotePath + ".tmp-" + hex.EncodeToString(random)
+	file, err := client.OpenFile(temporaryPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC)
+	if err != nil {
+		return wrapTransportError("create remote temporary file", err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = client.Remove(temporaryPath)
+		}
+	}()
+
+	for len(data) > 0 {
+		if err := ctx.Err(); err != nil {
+			_ = file.Close()
+			return err
+		}
+		written, writeErr := file.Write(data)
+		if writeErr != nil {
+			_ = file.Close()
+			return wrapTransportError("write remote temporary file", writeErr)
+		}
+		if written == 0 {
+			_ = file.Close()
+			return io.ErrShortWrite
+		}
+		data = data[written:]
+	}
+	if err := file.Chmod(mode); err != nil {
+		_ = file.Close()
+		return wrapTransportError("set remote file permissions", err)
+	}
+	if err := file.Close(); err != nil {
+		return wrapTransportError("close remote temporary file", err)
+	}
+	if _, err := client.Stat(remotePath); err == nil {
+		if err := client.Remove(remotePath); err != nil {
+			return wrapTransportError("replace remote file", err)
+		}
+	}
+	if err := client.Rename(temporaryPath, remotePath); err != nil {
+		return wrapTransportError("install remote file", err)
+	}
+	cleanup = false
+	return nil
+}
+
+func (c *Client) RemoveFile(remotePath string) error {
+	if !path.IsAbs(remotePath) || strings.ContainsAny(remotePath, string([]byte{0, 10, 13})) {
+		return fmt.Errorf("remote file path must be absolute")
+	}
+	client, err := sftp.NewClient(c.client)
+	if err != nil {
+		return wrapTransportError("open SFTP session", err)
+	}
+	defer client.Close()
+	if err := client.Remove(remotePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return wrapTransportError("remove remote file", err)
+	}
+	return nil
+}
+
+type Forward struct {
+	listener net.Listener
+	local    string
+	ctx      context.Context
+	cancel   context.CancelFunc
+	workers  sync.WaitGroup
+}
+
+func (c *Client) ForwardLocal(ctx context.Context, localAddress string) (*Forward, error) {
+	if strings.TrimSpace(localAddress) == "" {
+		return nil, fmt.Errorf("local forwarding address is required")
+	}
+	listener, err := c.client.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, wrapTransportError("request SSH reverse port forwarding", err)
+	}
+	forwardContext, cancel := context.WithCancel(ctx)
+	forward := &Forward{
+		listener: listener,
+		local:    localAddress,
+		ctx:      forwardContext,
+		cancel:   cancel,
+	}
+	forward.workers.Add(1)
+	go forward.accept()
+	return forward, nil
+}
+
+func (f *Forward) RemoteAddress() string {
+	return f.listener.Addr().String()
+}
+
+func (f *Forward) accept() {
+	defer f.workers.Done()
+	for {
+		remote, err := f.listener.Accept()
+		if err != nil {
+			if f.ctx.Err() != nil {
+				return
+			}
+			continue
+		}
+		f.workers.Add(1)
+		go f.proxy(remote)
+	}
+}
+
+func (f *Forward) proxy(remote net.Conn) {
+	defer f.workers.Done()
+	local, err := net.DialTimeout("tcp", f.local, 5*time.Second)
+	if err != nil {
+		_ = remote.Close()
+		return
+	}
+	defer remote.Close()
+	defer local.Close()
+
+	finished := make(chan struct{}, 2)
+	go func() {
+		_, _ = io.Copy(local, remote)
+		finished <- struct{}{}
+	}()
+	go func() {
+		_, _ = io.Copy(remote, local)
+		finished <- struct{}{}
+	}()
+	select {
+	case <-finished:
+	case <-f.ctx.Done():
+	}
+	_ = remote.Close()
+	_ = local.Close()
+	<-finished
+}
+
+func (f *Forward) Close() error {
+	if f == nil {
+		return nil
+	}
+	f.cancel()
+	err := f.listener.Close()
+	f.workers.Wait()
+	if err != nil && !errors.Is(err, net.ErrClosed) {
+		return err
 	}
 	return nil
 }
