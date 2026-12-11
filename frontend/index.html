@@ -221,7 +221,7 @@
           <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary" @click="discoverProfileItems()" :disabled="discoveryBusy">Обновить</button></div>
           <span x-show="discoveryBusy">Сканирование сервера…</span>
           <template x-for="item in discoveryItems" :key="item.type + ':' + (item.systemComponent || item.databaseEngine + ':' + item.databaseName)">
-            <label class="restore-confirm"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span x-text="item.name + (item.type === 'database' ? ' · ' + item.databaseEngine : ' · ' + item.sourcePath)"></span></label>
+            <label class="restore-confirm discovery-choice"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span><strong x-text="item.name"></strong><small x-text="item.type === 'database' ? item.databaseEngine : item.sourcePath"></small></span></label>
           </template>
           <template x-for="warning in discoveryWarnings"><p class="form-error" x-text="warning"></p></template>
           <span x-show="!discoveryBusy && !discoveryItems.length">Базы и компоненты не обнаружены. Проверьте доступ или выберите файлы.</span>
@@ -316,7 +316,7 @@
             <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
             <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
           </div>
-          <details class="context-help"><summary aria-label="Справка">?</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
+          <details class="context-help"><summary>Политика хранения</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
@@ -331,7 +331,7 @@
           </div>
           <p class="form-hint" x-show="profileForm.schedule.enabled && !schedulerInstalled">Сохранить расписание можно сейчас, но для фонового запуска установите исполнитель в разделе профилей.</p>
         </div>
-        <details class="context-help"><summary aria-label="Справка">?</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
+        <details class="context-help"><summary>Источники и восстановление</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
       </form>
@@ -410,8 +410,8 @@
         <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
       </label>
 
-      <details class="context-help"><summary aria-label="Справка о резервировании">? Как работает резервирование</summary><p>Каждый запуск передаёт полный поток по SSH. Restic дедуплицирует данные локально; повторные снимки обычно занимают меньше места.</p>
-        <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
+      <details class="context-help"><summary>Как работает резервирование</summary><p>Restic проверяет файлы на VPS и передаёт новые уникальные блоки через обратный SSH-туннель в зашифрованное локальное хранилище.</p>
+        <span>MySQL, MariaDB и PostgreSQL пока экспортируются полным SQL-потоком по SSH. Промежуточные дампы на VPS не создаются.</span>
         <span>Для системных компонентов требуется SSH-подключение от root. SQLite Open Go Panel передаётся SQL-потоком в рамках read-транзакции; данные авторизаций MCP в дамп не включаются. Docker volumes копируются как файлы без гарантии согласованности работающего приложения.</span>
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
       </details>
