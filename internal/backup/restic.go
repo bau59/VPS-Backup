@@ -107,7 +107,6 @@ func BuildResticBackupCommand(options ResticBackupCommand) (string, error) {
 		command.WriteString(strings.Join(patterns, " "))
 		command.WriteString("; do for candidate in $pattern; do if [ -e \"$candidate\" ] || [ -L \"$candidate\" ]; then set -- \"$@\" \"$candidate\"; fi; done; done; ")
 		command.WriteString("if [ \"$#\" -eq 0 ]; then echo 'none of the selected component paths exists' >&2; exit 1; fi; ")
-		command.WriteString("")
 		command.WriteString(shellQuote(options.BinaryPath))
 		command.WriteByte(' ')
 		command.WriteString(strings.Join(quotedArgs, " "))
