@@ -191,7 +191,7 @@
         <div class="history-list" x-show="operations.length>0">
           <template x-for="operation in operations" :key="operation.id">
             <article class="history-item">
-              <div class="history-item-head"><strong x-text="operation.kind"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operation.status"></span></div>
+              <div class="history-item-head"><strong x-text="operationTitle(operation.kind)"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operationStatusLabel(operation.status)"></span></div>
               <small x-text="(operation.profileName || 'Без профиля') + (operation.serverName ? ' · ' + operation.serverName : '') + ' · ' + formatDateTime(operation.startedAt)"></small>
               <p x-text="operation.message"></p>
               <small x-text="'Длительность: ' + duration(operation.durationMillis)"></small>
