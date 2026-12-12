@@ -1,6 +1,24 @@
 # VPS Backup
 
-Cross-platform desktop application for backing up Linux VPS hosts over SSH.
+Desktop application for reliable, encrypted backups of Linux VPS servers. Connect over SSH, choose the files and databases to protect, and keep the backup repository on your own computer.
+
+## The everyday workflow
+
+1. **Connect a server** — add a VPS using an SSH password or private key. Host-key verification protects against unexpected server identity changes.
+2. **Create a backup plan** — choose the server, discover databases and system components, select application directories, and choose a local repository folder.
+3. **Run or schedule backups** — start a backup when needed or install the background runner for automatic execution.
+4. **Browse and restore** — open a saved backup, inspect files, export selected content, compare snapshots, or restore selected files and databases to a target VPS.
+
+The main workspace is organized around these tasks. Technical details remain available when needed, without being the first thing the user has to understand.
+
+## What is protected
+
+- Application files and selected server directories.
+- MySQL, MariaDB and PostgreSQL databases.
+- Selected server configuration components.
+- Local backup repositories encrypted and deduplicated by Restic.
+
+Database exports currently use a full SQL stream; file backups use Restic's incremental, deduplicated snapshots. A successful backup run writes a manifest that ties its component snapshots together.
 
 ## Build targets
 
@@ -18,8 +36,8 @@ Cross-platform desktop application for backing up Linux VPS hosts over SSH.
 - Tailwind CSS 4
 - Vite
 - SSH / SFTP
-- Restic 0.20.0 is bundled for local repository operations and for remote Linux source hosts; all binaries are checksum-verified during CI
-- rest-server 0.15.0 is bundled for the local platform and verified against the official release SHA256SUMS
+- Restic 0.20.0
+- rest-server 0.15.0
 
 ## Current scope
 
