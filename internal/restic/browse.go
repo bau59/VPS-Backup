@@ -59,8 +59,9 @@ func (c *Client) scanJSON(ctx context.Context, args []string, visit func([]byte)
 }
 
 func snapshotListArgs(id, directory, query string) []string {
- args:=[]string{"ls","--json",id}
+ args:=[]string{"ls","--json"}
  if query!="" { args=append(args,"--recursive") }
+ args=append(args,id)
  return append(args,directory)
 }
 
