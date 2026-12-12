@@ -374,6 +374,9 @@ Alpine.data("app", () => ({
   historyProfileId: "",
   historyProfileName: "",
   historySnapshots: [],
+  snapshotBrowser: null,
+  snapshotBusy: false,
+  snapshotError: "",
   restoreModalOpen: false,
   restoreBusy: false,
   restoreError: "",
@@ -1075,6 +1078,95 @@ Alpine.data("app", () => ({
         restorePath: item.type === "files" ? item.restorePath : "",
         restoreDatabaseName: item.type === "database" && item.kind === "database" ? item.restoreDatabaseName : ""
       }));
+  },
+
+  async openSnapshotBrowser(snapshot) {
+    this.snapshotBrowser = { run: snapshot, items: [], selected: "", directory: "/", query: "", entries: [], more: false, offset: 0, preview: null, diff: null, compareRun: "", stats: null };
+    this.snapshotBusy = true;
+    this.snapshotError = "";
+    try {
+      const manifest = await AppService.GetBackupRunManifest(this.historyProfileId, snapshot.id);
+      this.snapshotBrowser.items = (manifest.items || []).filter(item => !item.skipped && item.snapshotId);
+      this.snapshotBrowser.selected = this.snapshotBrowser.items[0]?.snapshotId || "";
+    } catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+    if (this.snapshotBrowser?.selected) await this.loadSnapshotEntries("/");
+  },
+
+  async loadSnapshotEntries(directory, append = false) {
+    const b = this.snapshotBrowser;
+    if (!b?.selected || this.snapshotBusy) return;
+    this.snapshotBusy = true;
+    this.snapshotError = "";
+    if (!append) { b.entries = []; b.offset = 0; b.more = false; b.preview = null; b.diff = null; }
+    b.directory = directory;
+    try {
+      const page = await AppService.BrowseSnapshot(this.historyProfileId, b.selected, directory, b.query, b.offset);
+      b.entries = [...b.entries, ...(page.entries || [])];
+      b.offset = b.entries.length;
+      b.more = page.more;
+    } catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+  },
+
+  async selectSnapshotItem() {
+    const b = this.snapshotBrowser;
+    b.query = ""; b.stats = null; b.compareRun = "";
+    await this.loadSnapshotEntries("/");
+  },
+
+  async openSnapshotEntry(entry) {
+    const b = this.snapshotBrowser;
+    if (entry.type === "dir") { b.query = ""; await this.loadSnapshotEntries(entry.path); return; }
+    if (entry.type !== "file" || this.snapshotBusy) return;
+    this.snapshotBusy = true; this.snapshotError = ""; b.preview = null;
+    try { b.preview = { path: entry.path, ...await AppService.PreviewSnapshotFile(this.historyProfileId, b.selected, entry.path) }; }
+    catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+  },
+
+  async exportSnapshotEntry(entry) {
+    if (this.snapshotBusy) return;
+    this.snapshotBusy = true; this.snapshotError = "";
+    try {
+      const saved = await AppService.ExportSnapshotEntry(this.historyProfileId, this.snapshotBrowser.selected, entry.path, entry.type === "dir");
+      if (saved) this.snapshotBrowser.exported = saved;
+    } catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+  },
+
+  async compareSnapshotRun() {
+    const b = this.snapshotBrowser;
+    if (!b.compareRun || this.snapshotBusy) return;
+    this.snapshotBusy = true; this.snapshotError = ""; b.diff = null; b.preview = null;
+    try {
+      const manifest = await AppService.GetBackupRunManifest(this.historyProfileId, b.compareRun);
+      const current = b.items.find(item => item.snapshotId === b.selected);
+      const previous = (manifest.items || []).find(item => !item.skipped && item.itemId === current.itemId && item.filename === current.filename && (item.sourceFormat || "") === (current.sourceFormat || ""));
+      if (!previous) throw new Error("В выбранном запуске нет совместимого компонента.");
+      b.diff = await AppService.CompareSnapshots(this.historyProfileId, previous.snapshotId, b.selected);
+      b.previousSnapshot = previous.snapshotId;
+    } catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+  },
+
+  async compareSnapshotFile(change) {
+    const b = this.snapshotBrowser;
+    if (this.snapshotBusy || change.modifier === "+" || change.modifier === "-") return;
+    this.snapshotBusy = true; this.snapshotError = ""; b.preview = null;
+    try {
+      const before = await AppService.PreviewSnapshotFile(this.historyProfileId, b.previousSnapshot, change.path);
+      const after = await AppService.PreviewSnapshotFile(this.historyProfileId, b.selected, change.path);
+      b.preview = { path: change.path, ...after, before };
+    } catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
+  },
+
+  async snapshotSize() {
+    this.snapshotBusy = true; this.snapshotError = "";
+    try { this.snapshotBrowser.stats = await AppService.GetSnapshotStats(this.historyProfileId, this.snapshotBrowser.selected); }
+    catch (error) { this.snapshotError = this.errorMessage(error); }
+    finally { this.snapshotBusy = false; }
   },
 
   async openRestore(snapshot) {

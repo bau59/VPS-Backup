@@ -212,7 +212,7 @@
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
       <form @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
         <label class="field"><span>Сервер-источник</span>
-          <select x-model="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required x-select-ui="profileForm.serverId">
+          <select x-model="profileForm.serverId" x-select-ui="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required x-select-ui="profileForm.serverId">
             <option value="">Выберите подключение</option>
             <template x-for="server in servers" :key="server.id"><option :value="server.id" x-text="server.name + ' — ' + server.host"></option></template>
           </select>
@@ -221,7 +221,7 @@
           <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary" @click="discoverProfileItems()" :disabled="discoveryBusy">Обновить</button></div>
           <span x-show="discoveryBusy">Сканирование сервера…</span>
           <template x-for="item in discoveryItems" :key="item.type + ':' + (item.systemComponent || item.databaseEngine + ':' + item.databaseName)">
-            <label class="restore-confirm"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span x-text="item.name + (item.type === 'database' ? ' · ' + item.databaseEngine : ' · ' + item.sourcePath)"></span></label>
+            <label class="restore-confirm discovery-choice"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span><strong x-text="item.name"></strong><small x-text="item.type === 'database' ? item.databaseEngine : item.sourcePath"></small></span></label>
           </template>
           <template x-for="warning in discoveryWarnings"><p class="form-error" x-text="warning"></p></template>
           <span x-show="!discoveryBusy && !discoveryItems.length">Базы и компоненты не обнаружены. Проверьте доступ или выберите файлы.</span>
@@ -316,7 +316,7 @@
             <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
             <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
           </div>
-          <details class="context-help"><summary aria-label="Справка">?</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
+          <details class="context-help"><summary>Политика хранения</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
@@ -331,7 +331,7 @@
           </div>
           <p class="form-hint" x-show="profileForm.schedule.enabled && !schedulerInstalled">Сохранить расписание можно сейчас, но для фонового запуска установите исполнитель в разделе профилей.</p>
         </div>
-        <details class="context-help"><summary aria-label="Справка">?</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
+        <details class="context-help"><summary>Источники и восстановление</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
         <div class="modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
       </form>
@@ -410,8 +410,8 @@
         <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
       </label>
 
-      <details class="context-help"><summary aria-label="Справка о резервировании">? Как работает резервирование</summary><p>Каждый запуск передаёт полный поток по SSH. Restic дедуплицирует данные локально; повторные снимки обычно занимают меньше места.</p>
-        <span>Файлы и каталоги, MySQL, MariaDB и PostgreSQL передаются по SSH потоком непосредственно в Restic. Промежуточные дампы на VPS не создаются.</span>
+      <details class="context-help"><summary>Как работает резервирование</summary><p>Restic проверяет файлы на VPS и передаёт новые уникальные блоки через обратный SSH-туннель в зашифрованное локальное хранилище.</p>
+        <span>MySQL, MariaDB и PostgreSQL пока экспортируются полным SQL-потоком по SSH. Промежуточные дампы на VPS не создаются.</span>
         <span>Для системных компонентов требуется SSH-подключение от root. SQLite Open Go Panel передаётся SQL-потоком в рамках read-транзакции; данные авторизаций MCP в дамп не включаются. Docker volumes копируются как файлы без гарантии согласованности работающего приложения.</span>
         <span>Для MySQL/MariaDB используется локальная авторизация SSH-пользователя (например, socket auth или ~/.my.cnf). PostgreSQL запускается от системного пользователя postgres при SSH-входе root. Снимок MySQL согласован для InnoDB; для MyISAM такой гарантии нет.</span>
       </details>
@@ -466,7 +466,7 @@
   </div>
 
   <!-- Backup history -->
-  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="historyModalOpen=false">
+  <div class="overlay" x-show="historyModalOpen" x-transition.opacity @keydown.escape.window="if (!snapshotBrowser) historyModalOpen=false">
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
       <div class="modal-head">
         <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
@@ -492,6 +492,7 @@
               <template x-for="tag in snapshot.tags" :key="tag"><span class="tag" x-text="tag"></span></template>
             </div>
             <div class="history-actions">
+              <button type="button" class="button button-secondary" @click="openSnapshotBrowser(snapshot)">Содержимое</button>
               <button type="button" class="button button-secondary" @click="openRestore(snapshot)">Восстановить</button>
             </div>
           </article>
@@ -501,6 +502,35 @@
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="historyModalOpen=false">Закрыть</button>
       </div>
+    </section>
+  </div>
+
+  <!-- Local snapshot browser -->
+  <div class="overlay overlay-confirm" x-show="snapshotBrowser" @keydown.escape.window="if (!snapshotBusy) snapshotBrowser=null">
+    <section class="modal modal-wide snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
+      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
+      <template x-if="snapshotBrowser">
+        <div>
+          <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" x-select-ui="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></option></template></select></label>
+          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер снимка</button></div>
+          <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
+          <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
+          <div class="snapshot-list">
+            <template x-for="entry in snapshotBrowser.entries" :key="entry.path">
+              <div class="snapshot-entry"><button class="snapshot-entry-name" @click="openSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)"><span x-text="entry.type==='dir' ? 'Папка' : entry.type"></span><strong x-text="snapshotBrowser.query ? entry.path : entry.name"></strong><small x-text="entry.permissions + ' · UID ' + entry.uid + ' / GID ' + entry.gid + ' · ' + formatDateTime(entry.mtime)"></small></button><span class="muted" x-text="entry.type==='file' ? formatBytes(entry.size) : ''"></span><button class="button button-secondary" @click="exportSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)" x-text="entry.type==='dir' ? 'Сохранить TAR' : 'Сохранить'"></button></div>
+            </template>
+            <p class="browser-state" x-show="!snapshotBusy && snapshotBrowser.entries.length===0">Нет записей</p>
+          </div>
+          <button class="button button-secondary" x-show="snapshotBrowser.more" @click="loadSnapshotEntries(snapshotBrowser.directory,true)" :disabled="snapshotBusy">Показать ещё</button>
+          <p class="form-hint" x-show="snapshotBrowser.exported" x-text="'Сохранено: ' + snapshotBrowser.exported"></p>
+          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходный снимок</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
+            <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
+          </div>
+          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><p x-show="snapshotBrowser.preview.truncated">Показаны первые 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
+        </div>
+      </template>
+      <p class="browser-state" x-show="snapshotBusy">Чтение локального репозитория…</p><p class="form-error" x-show="snapshotError" x-text="snapshotError"></p>
+      <div class="modal-actions"><button class="button button-muted" @click="snapshotBrowser=null" :disabled="snapshotBusy">Закрыть</button></div>
     </section>
   </div>
 
