@@ -1039,8 +1039,24 @@ func backupRemoteFilesystemTask(
 				}
 				return restic.Snapshot{}, fmt.Errorf("prepare temporary Restic credentials directory: %w", mkdirErr)
 			}
+			staleCredentialsCommand := "find "+quoteRemoteShell(credentialDirectory)+" -maxdepth 1 -type f -name 'restic-*.password' -mmin +1440 -delete"
+			if _, cleanupErr := remote.RunCommand(ctx, staleCredentialsCommand); cleanupErr != nil {
+				_ = forward.Close()
+				_ = remote.Close()
+				if sshclient.IsRetryableTransportError(cleanupErr) && attempt < maxAttempts {
+					if err := waitForBackupRetry(ctx); err != nil {
+						return restic.Snapshot{}, err
+					}
+					continue
+				}
+				if sshclient.IsRetryableTransportError(cleanupErr) {
+					return restic.Snapshot{}, &backupConnectionError{err: cleanupErr, retryAttempted: attempt > 1}
+				}
+				return restic.Snapshot{}, fmt.Errorf("clean stale temporary Restic credentials: %w", cleanupErr)
+			}
 			passwordFile := path.Join(credentialDirectory, "restic-"+uuid.NewString()+".password")
 			if uploadErr := remote.UploadFile(ctx, passwordFile, []byte(password), 0600); uploadErr != nil {
+				_ = remote.RemoveFile(passwordFile)
 				_ = forward.Close()
 				_ = remote.Close()
 				if sshclient.IsRetryableTransportError(uploadErr) && attempt < maxAttempts {
