@@ -998,6 +998,7 @@ Alpine.data("app", () => ({
     } finally {
       clearInterval(progressTimer);
       this.backupBusy = false;
+      await this.loadOperations();
     }
   },
 
@@ -1301,6 +1302,7 @@ Alpine.data("app", () => ({
     } finally {
       clearInterval(progressTimer);
       this.restoreBusy = false;
+      await this.loadOperations();
     }
   },
 
