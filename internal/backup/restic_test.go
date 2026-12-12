@@ -1,7 +1,10 @@
 package backup
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -101,5 +104,46 @@ func TestBuildResticBackupCommandRejectsUnsafeRepositoryAndPaths(t *testing.T) {
 	options.ParentSnapshot = "--help"
 	if _, err := BuildResticBackupCommand(options); err == nil {
 		t.Fatal("expected invalid parent snapshot ID to be rejected")
+	}
+}
+
+func TestBuildResticBackupCommandRemovesPasswordFileOnExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("remote Restic commands run under a POSIX shell")
+	}
+
+	for _, exitCode := range []int{0, 7} {
+		t.Run(fmt.Sprintf("exit-%d", exitCode), func(t *testing.T) {
+			directory := t.TempDir()
+			passwordFile := filepath.Join(directory, "restic.password")
+			if err := os.WriteFile(passwordFile, []byte("secret"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			binaryPath := filepath.Join(directory, "fake-restic")
+			script := fmt.Sprintf("#!/bin/sh\nexit %d\n", exitCode)
+			if err := os.WriteFile(binaryPath, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+
+			options := validResticCommandOptions()
+			options.BinaryPath = binaryPath
+			options.PasswordFile = passwordFile
+			options.CacheDirectory = filepath.Join(directory, "cache")
+			command, err := BuildResticBackupCommand(options)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			process := exec.Command("sh", "-c", command)
+			if output, runErr := process.CombinedOutput(); runErr != nil && exitCode == 0 {
+				t.Fatalf("Restic command failed: %v: %s", runErr, output)
+			} else if runErr == nil && exitCode != 0 {
+				t.Fatalf("Restic command exit status = 0, want %d", exitCode)
+			}
+
+			if _, err := os.Stat(passwordFile); !os.IsNotExist(err) {
+				t.Fatalf("temporary password file still exists (stat error: %v)", err)
+			}
+		})
 	}
 }
