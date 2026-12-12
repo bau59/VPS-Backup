@@ -36,8 +36,8 @@ Database exports currently use a full SQL stream; file backups use Restic's incr
 - Tailwind CSS 4
 - Vite
 - SSH / SFTP
-- Restic 0.20.0
-- rest-server 0.15.0
+- Restic 0.20.0 is bundled for local repository operations and for remote Linux source hosts; all binaries are checksum-verified during CI
+- rest-server 0.15.0 is bundled for the local platform and verified against the official release SHA256SUMS
 
 ## Current scope
 
