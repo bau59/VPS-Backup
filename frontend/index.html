@@ -178,8 +178,8 @@
       </section>
       <section x-show="view==='backups'">
         <div class="section-title"><div><h2>Локальные резервные копии</h2><p>Просмотр и извлечение данных без SSH</p></div></div>
-        <label class="field"><span>Профиль / сервер</span><select :value="historyProfileId" @change="selectBackupProfile($event.target.value)" :disabled="historyBusy || snapshotBusy"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name + ' · ' + (servers.find(s=>s.id===profile.serverId)?.name || 'VPS')"></option></template></select></label>
-        <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked"><p x-text="historyRepositoryStatus?.message"></p><label class="field"><span>Пароль Restic</span><input type="password" x-model="historyPassword"></label><button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword || historyRepositoryStatus?.busy">Разблокировать</button></div>
+        <label class="field"><span>План / сервер</span><select :value="historyProfileId" @change="selectBackupProfile($event.target.value)" :disabled="historyBusy || snapshotBusy"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name + ' · ' + (servers.find(s=>s.id===profile.serverId)?.name || 'VPS')"></option></template></select></label>
+        <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked"><p x-text="historyRepositoryStatus?.message"></p><label class="field"><span>Пароль хранилища</span><input type="password" x-model="historyPassword"></label><button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword || historyRepositoryStatus?.busy">Разблокировать</button></div>
         <p x-show="historyBusy">Загрузка…</p><p class="form-error" x-text="historyError"></p>
         <p class="muted" x-show="!historyBusy && historySnapshots.length===0">Нет доступных завершённых копий.</p>
         <div class="history-list"><template x-for="run in historySnapshots" :key="run.id"><article class="history-item"><strong x-text="formatDateTime(run.time)"></strong><small x-text="run.serverName || run.hostname"></small><div class="history-actions"><button class="button button-primary" @click="openSnapshotBrowser(run)" :disabled="snapshotBusy">Содержимое</button><button class="button button-secondary" @click="openRestore(run)">Восстановить</button></div></article></template></div>
@@ -372,7 +372,7 @@
         <details class="advanced-settings"><summary>Дополнительные настройки</summary>
         <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
         <div class="field field-full">
-          <span>Политика хранения снимков Restic</span>
+          <span>Сколько версий копий хранить</span>
           <label class="field"><span>Готовая политика</span><select @change="applyRetentionPreset($event.target.value)" :value="retentionPreset()" x-select-ui="retentionPreset()"><option value="off">Без очистки</option><option value="minimal">Минимум</option><option value="standard">Стандарт</option><option value="frequent">Часто</option><option value="long">Надолго</option><option value="total">Тотальный</option><option value="custom">Точная настройка</option></select></label>
           <p class="form-hint" x-show="profileForm.retention?.enabled && !retentionAdvanced" x-text="'Последние: ' + profileForm.retention?.keepLast + ' · День: ' + profileForm.retention?.keepDaily + ' · Неделя: ' + profileForm.retention?.keepWeekly + ' · Месяц: ' + profileForm.retention?.keepMonthly + ' · Год: ' + profileForm.retention?.keepYearly"></p>
           <div class="form-grid" x-show="profileForm.retention?.enabled && retentionAdvanced">
@@ -382,7 +382,7 @@
             <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
             <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
           </div>
-          <details class="context-help"><summary>Политика хранения</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
+          <details class="context-help"><summary>Политика хранения</summary><p>Старые копии удаляются только после успешного резервирования. Перед удалением можно посмотреть список.</p></details>
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
@@ -401,14 +401,14 @@
         </details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
       </form>
-      <div class="modal-actions profile-modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" form="profile-form" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
+      <div class="modal-actions profile-modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" form="profile-form" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить план'"></button></div>
     </section>
   </div>
 
   <div class="overlay overlay-confirm" x-show="profileDiscardConfirmOpen" x-transition.opacity>
     <section class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="profile-discard-title">
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 id="profile-discard-title">Закрыть без сохранения?</h2></div></div>
-      <p>Изменения профиля не сохранены. Если закрыть окно, они будут потеряны.</p>
+      <p>Изменения плана не сохранены. Если закрыть окно, они будут потеряны.</p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="profileDiscardConfirmOpen=false">Продолжить редактирование</button>
         <button type="button" class="button button-warning" @click="discardProfileChanges()">Закрыть без сохранения</button>
@@ -431,7 +431,7 @@
         </template>
       </div>
       <div class="browser-footer">
-        <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в профиль</span>
+        <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в план</span>
           <select x-model="selectedProfileId" x-select-ui="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles.filter(p => p.serverId === browseServer?.id)" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
         </label>
         <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="(!profileBrowser && !selectedProfileId) || browserBusy">Добавить путь</button>
@@ -501,7 +501,7 @@
         <div class="backup-progress-count" x-show="backupProgress?.currentItem"><strong x-text="'Задача ' + (backupProgress?.currentTask || 1) + ' из ' + (backupProgress?.total || 0)"></strong><span x-text="backupProgress?.currentItem"></span></div>
         <div class="backup-progress-stats">
           <div x-show="backupProgress?.processedBytes > 0"><small>Проверено на VPS</small><strong x-text="formatBytes(backupProgress?.processedBytes || 0) + (backupProgress?.totalBytes > 0 ? ' / ' + formatBytes(backupProgress.totalBytes) : '')"></strong></div>
-          <div x-show="backupProgress?.addedBytes > 0"><small>Новых данных Restic</small><strong x-text="formatBytes(backupProgress?.addedBytes || 0)"></strong></div>
+          <div x-show="backupProgress?.addedBytes > 0"><small>Новых данных в хранилище</small><strong x-text="formatBytes(backupProgress?.addedBytes || 0)"></strong></div>
           <div x-show="(backupProgress?.bytes || 0) > (backupProgress?.addedBytes || 0)"><small>Поток данных БД</small><strong x-text="formatBytes(Math.max(0, (backupProgress?.bytes || 0) - (backupProgress?.addedBytes || 0)))"></strong></div>
           <div><small>Скорость обработки / передачи</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
         </div>
@@ -575,11 +575,11 @@
   <!-- Local snapshot browser -->
   <div class="overlay overlay-confirm" x-show="snapshotBrowser" @keydown.escape.window="if (!snapshotBusy) snapshotBrowser=null">
     <section class="modal modal-wide snapshot-modal" :class="{'snapshot-fullscreen':snapshotBrowser?.fullscreen}" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
-      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНАЯ КОПИЯ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
       <template x-if="snapshotBrowser">
         <div>
           <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" x-select-ui="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="reportName(item)"></option></template></select></label>
-          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер снимка</button></div>
+          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер копии</button></div>
           <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
           <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
           <div class="snapshot-list">
@@ -590,7 +590,7 @@
           </div>
           <button class="button button-secondary" x-show="snapshotBrowser.more" @click="loadSnapshotEntries(snapshotBrowser.directory,true)" :disabled="snapshotBusy">Показать ещё</button>
           <p class="form-hint" x-show="snapshotBrowser.exported" x-text="'Сохранено: ' + snapshotBrowser.exported"></p>
-          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходный снимок</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
+          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходная копия</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
             <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
           </div>
           <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><div class="snapshot-toolbar" x-show="!snapshotBrowser.preview.binary && !snapshotBrowser.preview.before"><button class="button button-secondary" :disabled="snapshotBusy || !(snapshotBrowser.preview.previousOffsets || []).length" @click="previewPage(snapshotBrowser.preview.previousOffsets.at(-1),true)">Назад</button><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.preview.truncated" @click="previewPage(snapshotBrowser.preview.nextOffset)">Следующая страница</button><span x-text="'Смещение: ' + formatBytes(snapshotBrowser.preview.offset || 0)"></span><button class="button button-secondary" @click="snapshotBrowser.fullscreen=!snapshotBrowser.fullscreen">Развернуть / свернуть</button></div><p x-show="snapshotBrowser.preview.before && snapshotBrowser.preview.truncated">Сравнение первых 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
@@ -735,7 +735,7 @@
         <p x-text="'Файлов в снимках: ' + (repositoryStats?.totalFileCount || 0)"></p>
       </div>
       <div class="repository-status">
-        <div class="repository-status-head"><strong>Предварительная проверка профиля</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
+        <div class="repository-status-head"><strong>Проверка плана</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
         <div class="browser-state" x-show="!preflightReport && maintenanceBusy">Проверка сервера и источников…</div>
         <div class="history-item-head" x-show="preflightReport"><span x-text="preflightReport?.passed + ' успешно'"></span><span x-text="preflightReport?.warnings + ' предупреждений'"></span><span x-text="preflightReport?.errors + ' ошибок'"></span></div>
         <p x-show="preflightReport?.freeBytes" x-text="'Свободно: ' + formatBytes(preflightReport?.freeBytes || 0) + (preflightReport?.estimatedBytes ? ' · Оценка источников: ' + formatBytes(preflightReport?.estimatedBytes || 0) : '')"></p>
