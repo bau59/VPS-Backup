@@ -18,7 +18,8 @@ type SnapshotEntry struct {
  Path string `json:"path"`
  Type string `json:"type"`
  Size int64 `json:"size"`
- Mode string `json:"mode"`
+ Mode uint32 `json:"mode"`
+ Permissions string `json:"permissions"`
  UID uint32 `json:"uid"`
  GID uint32 `json:"gid"`
  ModTime time.Time `json:"mtime"`
