@@ -30,6 +30,8 @@ func TestBuildResticBackupCommand(t *testing.T) {
 		"RESTIC_REPOSITORY='rest:http://127.0.0.1:12345/'",
 		"RESTIC_PASSWORD_FILE='/home/backup/.cache/vps-backup/password'",
 		"--retry-lock' '30m' 'backup' '--json'",
+		"trap ",
+		"EXIT; trap 'exit 129' HUP",
 		"'--parent' '" + strings.Repeat("a", 64) + "'",
 		"'--exclude' '*.log'",
 		"'--exclude' 'cache/'",
@@ -38,6 +40,9 @@ func TestBuildResticBackupCommand(t *testing.T) {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("Restic command does not contain %q: %s", expected, command)
 		}
+	}
+	if strings.Contains(command, "exec ") {
+		t.Fatalf("Restic command must leave the shell active for its cleanup trap: %s", command)
 	}
 	if runtime.GOOS != "windows" {
 		process := exec.Command("sh", "-n")
