@@ -46,9 +46,6 @@
       </div>
       <div class="top-actions">
         <button class="button button-quiet" @click="refresh()" :disabled="loading" aria-label="Обновить данные"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg><span>Обновить</span></button>
-        <button class="button button-primary" x-show="view==='overview' && servers.length===0" @click="openNewServer()">Добавить сервер</button>
-        <button class="button button-primary" x-show="view==='overview' && servers.length>0 && profiles.length===0" @click="openNewProfile()">Создать план</button>
-        <button class="button button-primary" x-show="view==='overview' && profiles.length>0" @click="view='profiles'">Выбрать план</button>
         <button class="button button-primary" x-show="view==='servers'" @click="openNewServer()">Добавить сервер</button>
         <button class="button button-primary" x-show="view==='profiles'" @click="openNewProfile()">Создать план</button>
       </div>
@@ -610,8 +607,8 @@
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title">
       <div class="modal-head">
         <div>
-          <div class="eyebrow">ВОССТАНОВЛЕНИЕ ДАННЫХ</div>
-          <h2 id="restore-dialog-title">Восстановление резервной копии</h2>
+          <div class="eyebrow">ПЕРЕНОС ВЫБРАННЫХ ДАННЫХ</div>
+          <h2 id="restore-dialog-title">Перенос на новый VPS</h2>
           <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
         </div>
         <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy">×</button>
@@ -666,7 +663,7 @@
 
       <div class="restore-items" x-show="restoreManifest">
         <div class="restore-items-head">
-          <strong>Что восстановить</strong>
+          <strong>Файлы и базы для переноса</strong>
           <span x-text="restoreSelectedSnapshotIDs.length + ' выбрано из ' + restoreItems().length"></span>
         </div>
         <div class="backup-item-actions">
@@ -691,7 +688,7 @@
                 <input x-model.trim="item.restoreDatabaseName" @input="restoreConflictReport=null; restoreConflictConfirmed=false" :disabled="restoreBusy">
               </label>
             </div>
-            <span class="tag tag-ready">Выбрано</span>
+            <span class="tag tag-ready">Перенос</span>
           </article>
         </template>
         <p class="form-hint" x-show="restoreExcludedCount() > 0" x-text="restoreExcludedCount() + ' системных компонентов исключено: настройки ОС, SSH, Firewall, Docker, Caddy/Nginx и системные пользователи не переносятся.'"></p>
