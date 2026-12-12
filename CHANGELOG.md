@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Unify checkbox, radio and contextual help styling.
+- Add local encrypted snapshot browsing, path search, bounded text preview and safe file or TAR export.
+- Compare matching component snapshots between backup runs and inspect text versions.
+
+
 ## 0.5.0
 
 - Run incremental file and system-component backups on the source VPS with the bundled Restic client, so Restic can compare against the previous snapshot before reading file contents.
