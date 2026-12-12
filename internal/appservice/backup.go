@@ -1039,7 +1039,7 @@ func backupRemoteFilesystemTask(
 				}
 				return restic.Snapshot{}, fmt.Errorf("prepare temporary Restic credentials directory: %w", mkdirErr)
 			}
-			staleCredentialsCommand := "find "+quoteRemoteShell(credentialDirectory)+" -maxdepth 1 -type f -name 'restic-*.password' -mmin +1440 -delete"
+			staleCredentialsCommand := "find "+quoteRemoteShell(credentialDirectory)+" -maxdepth 1 -type f -name 'restic-*.password' -mmin +10080 -delete"
 			if _, cleanupErr := remote.RunCommand(ctx, staleCredentialsCommand); cleanupErr != nil {
 				_ = forward.Close()
 				_ = remote.Close()
