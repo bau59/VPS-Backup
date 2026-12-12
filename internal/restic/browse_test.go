@@ -72,6 +72,7 @@ func TestAppendSnapshotEntryFiltersDirectoryAndAppliesOffset(t *testing.T) {
 	entries := []SnapshotEntry{
 		{Path: "/var/www"},
 		{Path: "/var/www/site"},
+		{Path: "/var/www/app"},
 		{Path: "/var/www/site/index.html"},
 		{Path: "/var/log/app.log"},
 	}
@@ -80,7 +81,7 @@ func TestAppendSnapshotEntryFiltersDirectoryAndAppliesOffset(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(page.Entries) != 1 || page.Entries[0].Path != "/var/www/site" {
+	if len(page.Entries) != 1 || page.Entries[0].Path != "/var/www/app" {
 		t.Fatalf("unexpected page after filtering and offset: %#v", page)
 	}
 }
