@@ -63,7 +63,6 @@
             <button class="button button-primary button-large" x-show="servers.length===0" @click="openNewServer()">Подключить первый сервер</button>
             <button class="button button-primary button-large" x-show="servers.length>0 && profiles.length===0" @click="openNewProfile()">Создать план копирования</button>
             <button class="button button-primary button-large" x-show="profiles.length>0" @click="view='profiles'">Выбрать план и запустить</button>
-            <button class="button button-on-dark" x-show="profiles.length>0" @click="view='profiles'">Все планы</button>
           </div>
           <div class="welcome-decoration" aria-hidden="true"><div class="welcome-ring"></div><div class="welcome-lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div></div>
         </div>
@@ -76,7 +75,7 @@
         <div class="dashboard-grid">
           <section class="dashboard-panel">
             <div class="panel-heading"><div><h2>Планы копирования</h2><p>Быстрый запуск и настройка</p></div><button class="text-action" @click="view='profiles'">Все планы <span>→</span></button></div>
-            <div class="dashboard-empty" x-show="profiles.length===0"><div class="empty-illustration"><svg viewBox="0 0 48 48"><path d="M8 12.5A4.5 4.5 0 0 1 12.5 8H40v31H12.5A4.5 4.5 0 0 1 8 34.5z"/><path d="M8 34.5a4.5 4.5 0 0 1 4.5-4.5H40M16 17h15M16 22h11"/></svg></div><strong>Пока нет планов копирования</strong><span>Создайте план и выберите, какие каталоги и базы данных сохранять.</span><button class="button button-primary" :disabled="servers.length===0" @click="servers.length ? openNewProfile() : openNewServer()" x-text="servers.length ? 'Создать план' : 'Сначала подключить сервер'"></button></div>
+            <div class="dashboard-empty" x-show="profiles.length===0"><div class="empty-illustration"><svg viewBox="0 0 48 48"><path d="M8 12.5A4.5 4.5 0 0 1 12.5 8H40v31H12.5A4.5 4.5 0 0 1 8 34.5z"/><path d="M8 34.5a4.5 4.5 0 0 1 4.5-4.5H40M16 17h15M16 22h11"/></svg></div><strong>Пока нет планов копирования</strong><span>Создайте план и выберите, какие каталоги и базы данных сохранять.</span><button class="button button-primary" @click="servers.length ? openNewProfile() : openNewServer()" x-text="servers.length ? 'Создать план' : 'Сначала подключить сервер'"></button></div>
             <div class="dashboard-profile-list" x-show="profiles.length>0">
               <template x-for="profile in profiles.slice(0,4)" :key="profile.id">
                 <article class="dashboard-profile">
