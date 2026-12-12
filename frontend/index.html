@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#f4f6f9">
   <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
   <title>VPS Backup</title>
 </head>
@@ -14,41 +14,99 @@
       <div class="brand-mark"><img src="/app-icon.svg" alt=""></div>
       <div><strong>VPS Backup</strong><small>Desktop client</small></div>
     </div>
-    <div class="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+    <div class="nav-caption">РАБОТА</div>
+    <button class="nav-item" :class="{active:view==='overview'}" @click="view='overview'; loadOperations()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Обзор</span>
+    </button>
     <button class="nav-item" :class="{active:view==='servers'}" @click="view='servers'">
-      <span class="nav-icon">▤</span> Серверы <span class="nav-count" x-text="servers.length"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg><span>Серверы</span><span class="nav-count" x-text="servers.length"></span>
     </button>
     <button class="nav-item" :class="{active:view==='profiles'}" @click="view='profiles'">
-      <span class="nav-icon">▱</span> Профили <span class="nav-count" x-text="profiles.length"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6"/></svg><span>Планы копирования</span><span class="nav-count" x-text="profiles.length"></span>
     </button>
-    <button class="nav-item" :class="{active:view==='backups'}" @click="view='backups'; if (!historyProfileId && profiles.length) selectBackupProfile(profiles[0].id)">▣ Резервные копии</button>
+    <button class="nav-item" :class="{active:view==='backups'}" @click="view='backups'; if (!historyProfileId && profiles.length) selectBackupProfile(profiles[0].id)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16v13H4zM3 4h18v3.5H3z"/><path d="M9 11h6M9 14h6"/></svg><span>Резервные копии</span>
+    </button>
+    <div class="nav-caption nav-caption-secondary">СИСТЕМА</div>
     <button class="nav-item" :class="{active:view==='operations'}" @click="view='operations'; loadOperations()">
-      <span class="nav-icon">≡</span> Операции
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="7" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="17" cy="19" r="1"/></svg><span>Журнал операций</span>
     </button>
     <div class="sidebar-bottom">
-      <span class="status-dot"></span> Локальная конфигурация
-      <small>VPS Backup <span x-text="appInfo.version || '0.5.3'"></span></small>
+      <div class="sidebar-health"><span class="status-dot"></span><span>Приложение готово</span></div>
+      <small>VPS Backup <span x-text="appInfo.version || '0.6.0'"></span></small>
     </div>
   </aside>
 
   <main class="main">
     <header class="topbar">
-      <div>
-        <div class="eyebrow">УПРАВЛЕНИЕ РЕЗЕРВНЫМИ КОПИЯМИ</div>
-        <h1 x-text="view==='servers' ? 'Серверы' : (view==='profiles' ? 'Профили резервирования' : (view==='backups' ? 'Резервные копии' : 'Журнал операций'))"></h1>
+      <div class="page-heading">
+        <div class="eyebrow">VPS BACKUP</div>
+        <h1 x-text="view==='overview' ? 'Обзор' : (view==='servers' ? 'Серверы' : (view==='profiles' ? 'Планы копирования' : (view==='backups' ? 'Резервные копии' : 'Журнал операций')))"></h1>
+        <p x-text="view==='overview' ? 'Состояние резервирования и быстрый доступ к основным действиям.' : (view==='servers' ? 'Подключения к VPS, с которых сохраняются данные.' : (view==='profiles' ? 'Что копировать, куда сохранять и когда запускать.' : (view==='backups' ? 'Просмотр содержимого, скачивание и восстановление.' : 'История запусков и результаты обслуживания.')))"></p>
       </div>
       <div class="top-actions">
-        <button class="button button-muted" @click="refresh()" :disabled="loading">Обновить</button>
-        <button class="button button-primary" x-show="view==='servers'" @click="openNewServer()">+ Добавить сервер</button>
-        <button class="button button-primary" x-show="view==='profiles'" @click="openNewProfile()">+ Создать профиль</button>
+        <button class="button button-quiet" @click="refresh()" :disabled="loading" aria-label="Обновить данные"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg><span>Обновить</span></button>
+        <button class="button button-primary" x-show="view==='servers'" @click="openNewServer()">Добавить сервер</button>
+        <button class="button button-primary" x-show="view==='profiles'" @click="openNewProfile()">Создать план</button>
       </div>
     </header>
 
     <div class="content">
-      <div class="notice" x-show="view==='servers' || view==='profiles'">
-        <strong>Планы резервирования</strong>
-        <span>Профили задают типы данных, каталоги и исключения. Каждый профиль привязан к одному серверу. Выберите реальные источники на сервере.</span>
-      </div>
+      <section class="overview-page" x-show="view==='overview'">
+        <div class="welcome-panel">
+          <div class="welcome-copy">
+            <span class="welcome-kicker">РЕЗЕРВНОЕ КОПИРОВАНИЕ БЕЗ ЛИШНИХ ШАГОВ</span>
+            <h2>Ваши серверы. Ваши данные. Ваш контроль.</h2>
+            <p>Подключите VPS, выберите файлы и базы данных, задайте расписание. Копии хранятся на этом компьютере в зашифрованном виде.</p>
+          </div>
+          <div class="welcome-actions">
+            <button class="button button-primary button-large" x-show="servers.length===0" @click="openNewServer()">Подключить первый сервер</button>
+            <button class="button button-primary button-large" x-show="servers.length>0 && profiles.length===0" @click="openNewProfile()">Создать план копирования</button>
+            <button class="button button-primary button-large" x-show="profiles.length>0" @click="view='profiles'">Выбрать план и запустить</button>
+          </div>
+          <div class="welcome-decoration" aria-hidden="true"><div class="welcome-ring"></div><div class="welcome-lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div></div>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-icon stat-icon-blue"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span><div><small>Серверов добавлено</small><strong x-text="servers.length"></strong><span>SSH-подключения</span></div></article>
+          <article class="stat-card"><span class="stat-icon stat-icon-violet"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 10h6"/></svg></span><div><small>Планы копирования</small><strong x-text="profiles.length"></strong><span x-text="scheduledProfileCount() + ' по расписанию'"></span></div></article>
+          <article class="stat-card"><span class="stat-icon stat-icon-green"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></span><div><small>Успешные копирования</small><strong x-text="backupOperationCount()"></strong><span>В журнале операций</span></div></article>
+          <article class="stat-card"><span class="stat-icon stat-icon-amber"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><small>Последнее копирование</small><strong class="stat-date" x-text="latestBackupLabel()"></strong><span x-text="latestBackupStatus()"></span></div></article>
+        </div>
+        <div class="dashboard-grid">
+          <section class="dashboard-panel">
+            <div class="panel-heading"><div><h2>Планы копирования</h2><p>Быстрый запуск и настройка</p></div><button class="text-action" @click="view='profiles'">Все планы <span>→</span></button></div>
+            <div class="dashboard-empty" x-show="profiles.length===0"><div class="empty-illustration"><svg viewBox="0 0 48 48"><path d="M8 12.5A4.5 4.5 0 0 1 12.5 8H40v31H12.5A4.5 4.5 0 0 1 8 34.5z"/><path d="M8 34.5a4.5 4.5 0 0 1 4.5-4.5H40M16 17h15M16 22h11"/></svg></div><strong>Пока нет планов копирования</strong><span>Создайте план и выберите, какие каталоги и базы данных сохранять.</span><button class="button button-primary" @click="servers.length ? openNewProfile() : openNewServer()" x-text="servers.length ? 'Создать план' : 'Сначала подключить сервер'"></button></div>
+            <div class="dashboard-profile-list" x-show="profiles.length>0">
+              <template x-for="profile in profiles.slice(0,4)" :key="profile.id">
+                <article class="dashboard-profile">
+                  <div class="dashboard-profile-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 10h6"/></svg></div>
+                  <div class="dashboard-profile-copy"><strong x-text="profile.name"></strong><span x-text="(servers.find(s=>s.id===profile.serverId)?.name || 'Сервер не назначен') + ' · ' + (profile.items || []).length + ' источников'"></span><small x-text="profile.schedule?.enabled ? 'По расписанию' : 'Запуск вручную'"></small></div>
+                  <div class="dashboard-profile-actions"><button class="button button-primary button-small" @click="openBackup(profile)">Запустить</button><button class="icon-button icon-button-light" title="Открыть настройки" @click="editProfile(profile)"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button></div>
+                </article>
+              </template>
+            </div>
+          </section>
+          <section class="dashboard-panel">
+            <div class="panel-heading"><div><h2>Последние операции</h2><p>Результаты резервирования и восстановления</p></div><button class="text-action" @click="view='operations'; loadOperations()">Весь журнал <span>→</span></button></div>
+            <div class="dashboard-empty" x-show="operations.length===0"><div class="empty-illustration"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="M24 14v11l7 4"/></svg></div><strong>Операций пока нет</strong><span>После первого запуска здесь появится результат резервирования.</span></div>
+            <div class="recent-operations" x-show="operations.length>0">
+              <template x-for="operation in operations.slice(0,5)" :key="operation.id">
+                <article class="recent-operation">
+                  <span class="operation-mark" :class="operation.status==='success' ? 'operation-mark-success' : (operation.status==='running' ? 'operation-mark-running' : 'operation-mark-error')" x-text="operation.status==='success' ? '✓' : (operation.status==='running' ? '…' : '!')"></span>
+                  <div><strong x-text="operationTitle(operation.kind)"></strong><span x-text="(operation.profileName || 'Без плана') + (operation.serverName ? ' · ' + operation.serverName : '')"></span><small x-text="formatDateTime(operation.startedAt)"></small></div>
+                  <span class="operation-status" :class="'status-' + operation.status" x-text="operationStatusLabel(operation.status)"></span>
+                </article>
+              </template>
+            </div>
+          </section>
+        </div>
+        <section class="scheduler-card">
+          <div class="scheduler-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div><strong>Автоматическое резервирование</strong><p x-text="schedulerInstalled ? 'Фоновый исполнитель установлен. Расписание работает, даже когда окно программы закрыто.' : 'Установите фоновый исполнитель, чтобы планы запускались автоматически по расписанию.'"></p></div>
+          <span class="scheduler-state" :class="schedulerInstalled ? 'is-ready' : 'is-needed'" x-text="schedulerInstalled ? 'Включено' : 'Не настроено'"></span>
+          <button class="button button-secondary" @click="toggleScheduler()" x-text="schedulerInstalled ? 'Отключить' : 'Настроить'"></button>
+        </section>
+      </section>
 
       <section x-show="view==='servers'">
         <div class="section-title"><div><h2>Подключённые серверы</h2><p>Любые Linux VPS с доступом по SSH</p></div><span x-text="servers.length + ' серверов'"></span></div>
@@ -59,19 +117,17 @@
         </div>
         <div class="cards" x-show="servers.length>0">
           <template x-for="server in servers" :key="server.id">
-            <article class="card">
-              <div class="card-head">
-                <div class="server-mark">▤</div>
+            <article class="card server-card">
+              <div class="server-card-top">
+                <div class="server-mark"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg></div>
                 <div class="card-main"><h3 x-text="server.name"></h3><p x-text="server.username + '@' + server.host + ':' + server.port"></p></div>
-                <button class="icon-button" title="Удалить" @click="deleteServer(server)">×</button>
+                <span class="connection-state"><i></i> Сохранено</span>
               </div>
-              <div class="server-meta">
-                <span class="tag" x-text="server.authMethod==='password' ? 'Пароль' : 'SSH-ключ'"></span>
-                <code x-text="server.hostKeyFingerprint"></code>
-              </div>
-              <div class="card-actions">
-                <button class="button button-secondary" @click="openBrowser(server)">Каталоги</button>
+              <div class="server-card-meta"><span x-text="server.authMethod==='password' ? 'Авторизация по паролю' : 'Авторизация SSH-ключом'"></span><span x-text="profiles.filter(p=>p.serverId===server.id).length + ' планов'"></span></div>
+              <div class="profile-card-footer">
+                <button class="button button-secondary" @click="openBrowser(server)">Открыть каталоги</button>
                 <button class="button button-muted" @click="editServer(server)">Изменить</button>
+                <details class="profile-more"><summary aria-label="Дополнительные действия">•••</summary><div><button type="button" class="danger-action" @click="deleteServer(server)">Удалить сервер</button></div></details>
               </div>
             </article>
           </template>
@@ -80,46 +136,41 @@
 
       <section x-show="view==='profiles'">
         <div class="repository-status scheduler-panel"><div class="repository-status-head"><strong>Фоновое расписание</strong><span class="tag" x-text="schedulerInstalled ? 'Исполнитель установлен' : 'Исполнитель не установлен'"></span></div><p>Резервирование по расписанию продолжает работать при закрытом окне программы.</p><button class="button button-secondary" @click="toggleScheduler()" x-text="schedulerInstalled ? 'Отключить автозапуск' : 'Установить фоновый исполнитель'"></button><p class="form-error" x-show="maintenanceError" x-text="maintenanceError"></p></div>
-        <div class="section-title"><div><h2>Профили резервирования</h2><p>Каждый профиль закреплён за одним сервером</p></div><span x-text="profiles.length + ' профилей'"></span></div>
+        <div class="section-title"><div><h2>Планы копирования</h2><p>Один план привязан к одному VPS. У сервера может быть несколько планов.</p></div><span x-text="profiles.length + ' планов'"></span></div>
         <div class="empty" x-show="profiles.length===0 && !loading">
-          <div class="empty-mark">▱</div><h3>Профили ещё не созданы</h3>
+          <div class="empty-mark">▱</div><h3>Планы копирования ещё не созданы</h3>
           <p>Создайте профиль и добавьте каталоги вручную или через SFTP-браузер.</p>
           <button class="button button-primary" @click="openNewProfile()">Создать профиль</button>
         </div>
         <div class="cards" x-show="profiles.length>0">
           <template x-for="profile in profiles" :key="profile.id">
-            <article class="card">
-              <div class="card-head">
-                <div class="profile-mark">▱</div>
-                <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="profile.description || 'Без описания'"></p></div>
-                <button class="icon-button" title="Удалить" @click="deleteProfile(profile)">×</button>
+            <article class="card profile-card">
+              <div class="profile-card-top">
+                <div class="profile-mark"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 10h6"/></svg></div>
+                <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="servers.find(s => s.id === profile.serverId)?.name || 'Сервер не назначен'"></p></div>
+                <span class="profile-state" :class="profile.schedule?.enabled ? 'profile-state-active' : ''" x-text="profile.schedule?.enabled ? 'По расписанию' : 'Вручную'"></span>
               </div>
-              <div class="profile-paths"><strong>Сервер</strong><span x-text="servers.find(s => s.id === profile.serverId)?.name || 'Требуется назначить сервер'"></span></div>
+              <p class="profile-description" x-text="profile.description || 'План резервного копирования'"></p>
+              <div class="profile-overview">
+                <div><strong x-text="(profile.items || []).length"></strong><span>источников</span></div>
+                <div><strong x-text="(profile.excludePatterns || []).length"></strong><span>исключений</span></div>
+                <div><strong x-text="profile.retention?.enabled ? 'Да' : 'Нет'"></strong><span>очистка</span></div>
+              </div>
               <div class="profile-targets">
-                <strong>Элементы резервирования</strong>
                 <div class="target-tags">
-                  <template x-for="(item, index) in (profile.items || [])" :key="item.id || index">
-                    <span class="tag" x-text="backupItemTypeLabel(item.type) + ': ' + backupItemSummary(item)"></span>
+                  <template x-for="(item, index) in (profile.items || []).slice(0,3)" :key="item.id || index">
+                    <span class="tag" x-text="backupItemTypeLabel(item.type) + ' · ' + (item.type==='files' ? (item.sourcePath || item.name) : (item.type==='database' ? (item.databaseName==='*' ? 'Все базы' : item.databaseName) : systemComponentLabel(item.systemComponent)))"></span>
                   </template>
-                  <span class="muted" x-show="!profile.items || profile.items.length===0">Элементы не настроены</span>
+                  <span class="tag tag-more" x-show="(profile.items || []).length>3" x-text="'+' + (profile.items.length-3)"></span>
+                  <span class="muted" x-show="!profile.items || profile.items.length===0">Источники не выбраны</span>
                 </div>
               </div>
-              <div class="target-tags">
-                <span class="tag" x-show="profile.schedule?.enabled" x-text="profile.schedule.frequency==='interval' ? 'Каждые ' + profile.schedule.intervalMinutes + ' мин' : 'Расписание: ' + profile.schedule.frequency + ' · ' + profile.schedule.time"></span>
-                <span class="tag" x-show="profile.retention?.enabled">Автоочистка Restic</span>
-              </div>
-              <div class="profile-paths">
-                <strong>Папка хранения на этом компьютере</strong>
-                <code x-text="profile.storagePath || 'Папка не выбрана'"></code>
-              </div>
-              <div class="card-actions profile-card-actions">
-                <span class="muted" x-text="(profile.excludePatterns || []).length + ' исключений'"></span>
-                <div>
-                  <button class="button button-primary" @click="openBackup(profile)">Резервировать</button>
-                  <button class="button button-secondary" @click="openBackupHistory(profile)">История</button>
-                  <button class="button button-secondary" @click="openMaintenance(profile)">Проверка и хранение</button>
-                  <button class="button button-muted" @click="editProfile(profile)">Изменить</button>
-                </div>
+              <div class="profile-storage"><span>Хранилище</span><code x-text="profile.storagePath || 'Папка не выбрана'"></code></div>
+              <div class="profile-card-footer">
+                <button class="button button-primary" @click="openBackup(profile)">Запустить копирование</button>
+                <button class="button button-secondary" @click="showProfileBackups(profile)">Копии</button>
+                <button class="icon-button icon-button-light" title="Настройки плана" @click="editProfile(profile)"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button>
+                <details class="profile-more"><summary aria-label="Дополнительные действия">•••</summary><div><button type="button" @click="openMaintenance(profile)">Проверка и хранение</button><button type="button" class="danger-action" @click="deleteProfile(profile)">Удалить план</button></div></details>
               </div>
             </article>
           </template>
@@ -127,8 +178,8 @@
       </section>
       <section x-show="view==='backups'">
         <div class="section-title"><div><h2>Локальные резервные копии</h2><p>Просмотр и извлечение данных без SSH</p></div></div>
-        <label class="field"><span>Профиль / сервер</span><select :value="historyProfileId" @change="selectBackupProfile($event.target.value)" :disabled="historyBusy || snapshotBusy"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name + ' · ' + (servers.find(s=>s.id===profile.serverId)?.name || 'VPS')"></option></template></select></label>
-        <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked"><p x-text="historyRepositoryStatus?.message"></p><label class="field"><span>Пароль Restic</span><input type="password" x-model="historyPassword"></label><button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword || historyRepositoryStatus?.busy">Разблокировать</button></div>
+        <label class="field"><span>План / сервер</span><select :value="historyProfileId" @change="selectBackupProfile($event.target.value)" :disabled="historyBusy || snapshotBusy"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name + ' · ' + (servers.find(s=>s.id===profile.serverId)?.name || 'VPS')"></option></template></select></label>
+        <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked"><p x-text="historyRepositoryStatus?.message"></p><label class="field"><span>Пароль хранилища</span><input type="password" x-model="historyPassword"></label><button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword || historyRepositoryStatus?.busy">Разблокировать</button></div>
         <p x-show="historyBusy">Загрузка…</p><p class="form-error" x-text="historyError"></p>
         <p class="muted" x-show="!historyBusy && historySnapshots.length===0">Нет доступных завершённых копий.</p>
         <div class="history-list"><template x-for="run in historySnapshots" :key="run.id"><article class="history-item"><strong x-text="formatDateTime(run.time)"></strong><small x-text="run.serverName || run.hostname"></small><div class="history-actions"><button class="button button-primary" @click="openSnapshotBrowser(run)" :disabled="snapshotBusy">Содержимое</button><button class="button button-secondary" @click="openRestore(run)">Восстановить</button></div></article></template></div>
@@ -139,7 +190,7 @@
         <div class="history-list" x-show="operations.length>0">
           <template x-for="operation in operations" :key="operation.id">
             <article class="history-item">
-              <div class="history-item-head"><strong x-text="operation.kind"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operation.status"></span></div>
+              <div class="history-item-head"><strong x-text="operationTitle(operation.kind)"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operationStatusLabel(operation.status)"></span></div>
               <small x-text="(operation.profileName || 'Без профиля') + (operation.serverName ? ' · ' + operation.serverName : '') + ' · ' + formatDateTime(operation.startedAt)"></small>
               <p x-text="operation.message"></p>
               <small x-text="'Длительность: ' + duration(operation.durationMillis)"></small>
@@ -219,15 +270,17 @@
   <!-- Profile form -->
   <div class="overlay profile-overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="handleProfileEscape()">
     <section class="modal modal-wide modal-profile">
-      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить план' : 'Новый план копирования'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
       <form id="profile-form" @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
+        <div class="form-section-title"><span>01</span><div><strong>Сервер-источник</strong><small>Подключение, с которого будут читаться данные.</small></div></div>
         <label class="field"><span>Сервер-источник</span>
           <select x-model="profileForm.serverId" x-select-ui="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required>
             <option value="">Выберите подключение</option>
             <template x-for="server in servers" :key="server.id"><option :value="server.id" x-text="server.name + ' — ' + server.host"></option></template>
           </select>
         </label>
-        <div class="repository-status" x-show="profileForm.serverId">
+        <div class="form-section-title"><span>02</span><div><strong>Что сохранить</strong><small>Отметьте найденные базы и компоненты. Каталоги добавляются через кнопку ниже.</small></div></div>
+        <div class="repository-status discovery-panel" x-show="profileForm.serverId">
           <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary" @click="discoverProfileItems()" :disabled="discoveryBusy">Обновить</button></div>
           <span x-show="discoveryBusy">Сканирование сервера…</span>
           <template x-for="item in discoveryItems" :key="item.type + ':' + (item.systemComponent || item.databaseEngine + ':' + item.databaseName)">
@@ -244,7 +297,8 @@
             </select>
           </label>
         </div>
-        <label class="field"><span>Описание</span><input x-model="profileForm.description" placeholder="Что входит в профиль"></label>
+        <label class="field"><span>Описание</span><input x-model="profileForm.description" placeholder="Например, сайты и базы production"></label>
+        <div class="form-section-title"><span>03</span><div><strong>Где хранить копии</strong><small>Выберите папку на этом компьютере. Для каждого плана используется отдельное зашифрованное хранилище.</small></div></div>
         <label class="field field-full">
           <span>Папка хранения на этом компьютере</span>
           <div class="inline-field">
@@ -253,6 +307,7 @@
           </div>
         </label>
 
+        <div class="form-section-title"><span>04</span><div><strong>Пути восстановления</strong><small>Проверьте исходные каталоги и задайте путь, куда данные нужно вернуть.</small></div></div>
         <div class="field field-full">
           <span>Элементы резервирования и назначения восстановления</span>
           <div class="backup-item-actions">
@@ -314,9 +369,10 @@
           </div>
         </div>
 
+        <details class="advanced-settings"><summary>Дополнительные настройки</summary>
         <label class="field"><span>Исключения для файлов, по одному на строку</span><textarea rows="3" x-model="profileExcludesText" placeholder="*.log&#10;cache/&#10;node_modules/"></textarea></label>
         <div class="field field-full">
-          <span>Политика хранения снимков Restic</span>
+          <span>Сколько версий копий хранить</span>
           <label class="field"><span>Готовая политика</span><select @change="applyRetentionPreset($event.target.value)" :value="retentionPreset()" x-select-ui="retentionPreset()"><option value="off">Без очистки</option><option value="minimal">Минимум</option><option value="standard">Стандарт</option><option value="frequent">Часто</option><option value="long">Надолго</option><option value="total">Тотальный</option><option value="custom">Точная настройка</option></select></label>
           <p class="form-hint" x-show="profileForm.retention?.enabled && !retentionAdvanced" x-text="'Последние: ' + profileForm.retention?.keepLast + ' · День: ' + profileForm.retention?.keepDaily + ' · Неделя: ' + profileForm.retention?.keepWeekly + ' · Месяц: ' + profileForm.retention?.keepMonthly + ' · Год: ' + profileForm.retention?.keepYearly"></p>
           <div class="form-grid" x-show="profileForm.retention?.enabled && retentionAdvanced">
@@ -326,7 +382,7 @@
             <label class="field"><span>Ежемесячные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepMonthly"></label>
             <label class="field"><span>Ежегодные</span><input type="number" min="0" max="9999" x-model.number="profileForm.retention.keepYearly"></label>
           </div>
-          <details class="context-help"><summary>Политика хранения</summary><p>Очистка выполняется только после сохранения успешного манифеста. Перед ручной очисткой доступен предварительный просмотр.</p></details>
+          <details class="context-help"><summary>Политика хранения</summary><p>Старые копии удаляются только после успешного резервирования. Перед удалением можно посмотреть список.</p></details>
         </div>
         <div class="field field-full">
           <span>Расписание резервирования</span>
@@ -342,16 +398,17 @@
           <p class="form-hint" x-show="profileForm.schedule.enabled && !schedulerInstalled">Сохранить расписание можно сейчас, но для фонового запуска установите исполнитель в разделе профилей.</p>
         </div>
         <details class="context-help"><summary>Источники и восстановление</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
+        </details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
       </form>
-      <div class="modal-actions profile-modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" form="profile-form" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
+      <div class="modal-actions profile-modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" form="profile-form" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить план'"></button></div>
     </section>
   </div>
 
   <div class="overlay overlay-confirm" x-show="profileDiscardConfirmOpen" x-transition.opacity>
     <section class="modal modal-confirm" role="dialog" aria-modal="true" aria-labelledby="profile-discard-title">
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 id="profile-discard-title">Закрыть без сохранения?</h2></div></div>
-      <p>Изменения профиля не сохранены. Если закрыть окно, они будут потеряны.</p>
+      <p>Изменения плана не сохранены. Если закрыть окно, они будут потеряны.</p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="profileDiscardConfirmOpen=false">Продолжить редактирование</button>
         <button type="button" class="button button-warning" @click="discardProfileChanges()">Закрыть без сохранения</button>
@@ -374,7 +431,7 @@
         </template>
       </div>
       <div class="browser-footer">
-        <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в профиль</span>
+        <label class="field" x-show="!profileBrowser"><span>Добавить текущий каталог в план</span>
           <select x-model="selectedProfileId" x-select-ui="selectedProfileId"><option value="">Выберите профиль</option><template x-for="profile in profiles.filter(p => p.serverId === browseServer?.id)" :key="profile.id"><option :value="profile.id" x-text="profile.name"></option></template></select>
         </label>
         <button class="button button-primary" @click="addCurrentPathToProfile()" :disabled="(!profileBrowser && !selectedProfileId) || browserBusy">Добавить путь</button>
@@ -387,7 +444,7 @@
   <div class="overlay" x-show="backupModalOpen" x-transition.opacity @keydown.escape.window="if (!backupBusy) backupModalOpen=false">
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
       <div class="modal-head">
-        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Резервирование: ' + (backupForm.profileName || '')"></h2></div>
+        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Создание копии: ' + (backupForm.profileName || '')"></h2></div>
         <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy">×</button>
       </div>
 
@@ -404,7 +461,7 @@
 
       <div class="repository-status" x-show="backupRepositoryStatus">
         <div class="repository-status-head">
-          <strong>Локальное хранилище Restic</strong>
+          <strong>Зашифрованное хранилище резервных копий</strong>
           <span class="tag" x-text="backupRepositoryStatus?.unlocked ? 'Разблокировано' : backupRepositoryStatus?.initialized ? 'Требуется пароль' : 'Не создано'"></span>
         </div>
         <code x-text="backupRepositoryStatus?.repositoryPath"></code>
@@ -416,7 +473,7 @@
       </div>
 
       <label class="field field-full" x-show="!backupRepositoryStatus?.unlocked && !backupRepositoryStatus?.busy">
-        <span>Пароль Restic <small>не менее 12 символов; сохраняется в системном хранилище паролей</small></span>
+        <span>Пароль хранилища <small>не менее 12 символов; сохраняется в системном хранилище паролей</small></span>
         <input type="password" x-model="backupPassword" autocomplete="new-password" :disabled="backupBusy" placeholder="Пароль шифрования репозитория">
       </label>
 
@@ -444,7 +501,7 @@
         <div class="backup-progress-count" x-show="backupProgress?.currentItem"><strong x-text="'Задача ' + (backupProgress?.currentTask || 1) + ' из ' + (backupProgress?.total || 0)"></strong><span x-text="backupProgress?.currentItem"></span></div>
         <div class="backup-progress-stats">
           <div x-show="backupProgress?.processedBytes > 0"><small>Проверено на VPS</small><strong x-text="formatBytes(backupProgress?.processedBytes || 0) + (backupProgress?.totalBytes > 0 ? ' / ' + formatBytes(backupProgress.totalBytes) : '')"></strong></div>
-          <div x-show="backupProgress?.addedBytes > 0"><small>Новых данных Restic</small><strong x-text="formatBytes(backupProgress?.addedBytes || 0)"></strong></div>
+          <div x-show="backupProgress?.addedBytes > 0"><small>Новых данных в хранилище</small><strong x-text="formatBytes(backupProgress?.addedBytes || 0)"></strong></div>
           <div x-show="(backupProgress?.bytes || 0) > (backupProgress?.addedBytes || 0)"><small>Поток данных БД</small><strong x-text="formatBytes(Math.max(0, (backupProgress?.bytes || 0) - (backupProgress?.addedBytes || 0)))"></strong></div>
           <div><small>Скорость обработки / передачи</small><strong x-text="formatTransferRate(backupProgressSpeed)"></strong></div>
         </div>
@@ -518,11 +575,11 @@
   <!-- Local snapshot browser -->
   <div class="overlay overlay-confirm" x-show="snapshotBrowser" @keydown.escape.window="if (!snapshotBusy) snapshotBrowser=null">
     <section class="modal modal-wide snapshot-modal" :class="{'snapshot-fullscreen':snapshotBrowser?.fullscreen}" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
-      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНАЯ КОПИЯ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
       <template x-if="snapshotBrowser">
         <div>
           <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" x-select-ui="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="reportName(item)"></option></template></select></label>
-          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер снимка</button></div>
+          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер копии</button></div>
           <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
           <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
           <div class="snapshot-list">
@@ -533,7 +590,7 @@
           </div>
           <button class="button button-secondary" x-show="snapshotBrowser.more" @click="loadSnapshotEntries(snapshotBrowser.directory,true)" :disabled="snapshotBusy">Показать ещё</button>
           <p class="form-hint" x-show="snapshotBrowser.exported" x-text="'Сохранено: ' + snapshotBrowser.exported"></p>
-          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходный снимок</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
+          <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходная копия</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
             <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
           </div>
           <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><div class="snapshot-toolbar" x-show="!snapshotBrowser.preview.binary && !snapshotBrowser.preview.before"><button class="button button-secondary" :disabled="snapshotBusy || !(snapshotBrowser.preview.previousOffsets || []).length" @click="previewPage(snapshotBrowser.preview.previousOffsets.at(-1),true)">Назад</button><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.preview.truncated" @click="previewPage(snapshotBrowser.preview.nextOffset)">Следующая страница</button><span x-text="'Смещение: ' + formatBytes(snapshotBrowser.preview.offset || 0)"></span><button class="button button-secondary" @click="snapshotBrowser.fullscreen=!snapshotBrowser.fullscreen">Развернуть / свернуть</button></div><p x-show="snapshotBrowser.preview.before && snapshotBrowser.preview.truncated">Сравнение первых 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
@@ -549,7 +606,7 @@
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="restore-dialog-title">
       <div class="modal-head">
         <div>
-          <div class="eyebrow">OPEN GO PANEL MIGRATION</div>
+          <div class="eyebrow">ПЕРЕНОС ВЫБРАННЫХ ДАННЫХ</div>
           <h2 id="restore-dialog-title">Перенос на новый VPS</h2>
           <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
         </div>
@@ -678,7 +735,7 @@
         <p x-text="'Файлов в снимках: ' + (repositoryStats?.totalFileCount || 0)"></p>
       </div>
       <div class="repository-status">
-        <div class="repository-status-head"><strong>Предварительная проверка профиля</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
+        <div class="repository-status-head"><strong>Проверка плана</strong><button class="button button-secondary" @click="runPreflight()" :disabled="maintenanceBusy">Проверить ещё раз</button></div>
         <div class="browser-state" x-show="!preflightReport && maintenanceBusy">Проверка сервера и источников…</div>
         <div class="history-item-head" x-show="preflightReport"><span x-text="preflightReport?.passed + ' успешно'"></span><span x-text="preflightReport?.warnings + ' предупреждений'"></span><span x-text="preflightReport?.errors + ' ошибок'"></span></div>
         <p x-show="preflightReport?.freeBytes" x-text="'Свободно: ' + formatBytes(preflightReport?.freeBytes || 0) + (preflightReport?.estimatedBytes ? ' · Оценка источников: ' + formatBytes(preflightReport?.estimatedBytes || 0) : '')"></p>
@@ -713,7 +770,7 @@
         <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
         <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
       </div>
-      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» и пароль Restic будут удалены из локальной конфигурации и системного хранилища. Данные репозитория в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'План «' + deleteConfirmation.name + '» и пароль хранилища будут удалены из локальной конфигурации и системного хранилища. Данные резервных копий в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
       <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>

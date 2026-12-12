@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Reworked the main workspace around a clear overview and primary backup workflow.
+- Reorganized navigation and simplified server and backup-plan cards.
+- Improved readability, spacing, contrast, controls, dialogs and responsive layouts.
+- Kept the existing SSH, Restic, scheduling, backup and restore engines unchanged.
+
 ## 0.5.3
 
 - Dedicated local backup section, paged text preview and expanded viewer.
