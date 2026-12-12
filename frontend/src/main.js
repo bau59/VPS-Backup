@@ -1080,6 +1080,11 @@ Alpine.data("app", () => ({
       }));
   },
 
+  async showProfileBackups(profile) {
+    if (!profile) return;
+    this.view = "backups";
+    await this.selectBackupProfile(profile.id);
+  },
   async selectBackupProfile(id) {
     if (this.snapshotBusy || this.historyBusy) return;
     this.snapshotBrowser = null;
