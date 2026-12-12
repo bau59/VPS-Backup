@@ -137,9 +137,9 @@
 
       <section x-show="view==='profiles'">
         <div class="repository-status scheduler-panel"><div class="repository-status-head"><strong>Фоновое расписание</strong><span class="tag" x-text="schedulerInstalled ? 'Исполнитель установлен' : 'Исполнитель не установлен'"></span></div><p>Резервирование по расписанию продолжает работать при закрытом окне программы.</p><button class="button button-secondary" @click="toggleScheduler()" x-text="schedulerInstalled ? 'Отключить автозапуск' : 'Установить фоновый исполнитель'"></button><p class="form-error" x-show="maintenanceError" x-text="maintenanceError"></p></div>
-        <div class="section-title"><div><h2>Профили резервирования</h2><p>Каждый профиль закреплён за одним сервером</p></div><span x-text="profiles.length + ' профилей'"></span></div>
+        <div class="section-title"><div><h2>Планы копирования</h2><p>Один план привязан к одному VPS. У сервера может быть несколько планов.</p></div><span x-text="profiles.length + ' планов'"></span></div>
         <div class="empty" x-show="profiles.length===0 && !loading">
-          <div class="empty-mark">▱</div><h3>Профили ещё не созданы</h3>
+          <div class="empty-mark">▱</div><h3>Планы копирования ещё не созданы</h3>
           <p>Создайте профиль и добавьте каталоги вручную или через SFTP-браузер.</p>
           <button class="button button-primary" @click="openNewProfile()">Создать профиль</button>
         </div>
@@ -271,7 +271,7 @@
   <!-- Profile form -->
   <div class="overlay profile-overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="handleProfileEscape()">
     <section class="modal modal-wide modal-profile">
-      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить план' : 'Новый план копирования'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
       <form id="profile-form" @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
         <div class="form-section-title"><span>01</span><div><strong>Сервер-источник</strong><small>Подключение, с которого будут читаться данные.</small></div></div>
         <label class="field"><span>Сервер-источник</span>
@@ -445,7 +445,7 @@
   <div class="overlay" x-show="backupModalOpen" x-transition.opacity @keydown.escape.window="if (!backupBusy) backupModalOpen=false">
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
       <div class="modal-head">
-        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Резервирование: ' + (backupForm.profileName || '')"></h2></div>
+        <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Создание копии: ' + (backupForm.profileName || '')"></h2></div>
         <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy">×</button>
       </div>
 
@@ -771,7 +771,7 @@
         <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
         <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
       </div>
-      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'Профиль «' + deleteConfirmation.name + '» и пароль Restic будут удалены из локальной конфигурации и системного хранилища. Данные репозитория в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'План «' + deleteConfirmation.name + '» и пароль хранилища будут удалены из локальной конфигурации и системного хранилища. Данные резервных копий в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
       <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>
