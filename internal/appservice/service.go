@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bau59/vps-backup/internal/config"
@@ -28,6 +29,8 @@ var Version = "dev"
 type AppService struct {
 	store *config.Store
 	vault *securestore.Vault
+	snapshotValidationMu sync.Mutex
+	snapshotValidationCache map[string]time.Time
 }
 
 func New() (*AppService, error) {
