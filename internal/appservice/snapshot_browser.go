@@ -60,7 +60,7 @@ func (s *AppService) browserClient(ctx context.Context,profileID,snapshotID stri
  if err!=nil{return nil,err}
  for _,snapshot:=range snapshots{
   if snapshot.ID==snapshotID && containsTag(snapshot.Tags,"profile:"+profile.ID)&&!containsTag(snapshot.Tags,"kind:manifest"){
-   s.rememberSnapshotValidation(cacheKey,now)
+   s.rememberSnapshotValidation(cacheKey,time.Now())
    return client,nil
   }
  }
