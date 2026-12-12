@@ -1010,13 +1010,13 @@ Alpine.data("app", () => ({
     }
   },
 
-  async openBackupHistory(profile) {
+  async openBackupHistory(profile, inline = false) {
     this.historyProfileId = profile.id;
     this.historyProfileName = profile.name;
     this.historySnapshots = [];
     this.historyError = "";
     this.historyBusy = true;
-    this.historyModalOpen = true;
+    this.historyModalOpen = !inline;
     this.historyPassword = "";
     this.historyRepositoryStatus = null;
     try {
@@ -1080,6 +1080,35 @@ Alpine.data("app", () => ({
       }));
   },
 
+  async selectBackupProfile(id) {
+    if (this.snapshotBusy || this.historyBusy) return;
+    this.snapshotBrowser = null;
+    const profile = this.profiles.find(p => p.id === id);
+    if (profile) await this.openBackupHistory(profile, true);
+    else { this.historyProfileId = ""; this.historySnapshots = []; this.historyRepositoryStatus = null; }
+  },
+  reportName(item) {
+    if (item.kind === "system-open-go-panel") return "Open Go Panel — конфигурация";
+    if (item.kind === "system-open-go-panel-database") return "Open Go Panel — SQLite";
+    if (item.kind === "database-globals") return "Пользователи и права БД";
+    return item.name + (item.databaseName && item.databaseName !== item.name ? " / " + item.databaseName : "");
+  },
+  duration(ms) {
+    const s = Math.max(0, Math.round(Number(ms || 0)/1000));
+    return Math.floor(s/60) + " мин " + (s%60) + " с";
+  },
+  reportDuration(r) { return this.duration(new Date(r.completedAt)-new Date(r.startedAt)); },
+  async previewPage(offset, back = false) {
+    const b = this.snapshotBrowser;
+    if (!b?.preview || this.snapshotBusy) return;
+    this.snapshotBusy = true; this.snapshotError = "";
+    try {
+      const old = b.preview;
+      const page = await AppService.PreviewSnapshotFilePage(this.historyProfileId,b.selected,old.path,offset);
+      b.preview = {path:old.path,...page,previousOffsets:back ? (old.previousOffsets || []).slice(0,-1) : [...(old.previousOffsets || []),old.offset || 0]};
+    } catch(error) { this.snapshotError=this.errorMessage(error); }
+    finally { this.snapshotBusy=false; }
+  },
   async openSnapshotBrowser(snapshot) {
     this.snapshotBrowser = { run: snapshot, items: [], selected: "", directory: "/", query: "", entries: [], more: false, offset: 0, preview: null, diff: null, compareRun: "", stats: null };
     this.snapshotBusy = true;
@@ -1098,10 +1127,10 @@ Alpine.data("app", () => ({
     if (!b?.selected || this.snapshotBusy) return;
     this.snapshotBusy = true;
     this.snapshotError = "";
-    if (!append) { b.entries = []; b.offset = 0; b.more = false; b.preview = null; b.diff = null; }
+    if (!append) { b.entries = []; b.offset = 0; b.more = false; b.activeQuery=b.query; b.preview = null; b.diff = null; }
     b.directory = directory;
     try {
-      const page = await AppService.BrowseSnapshot(this.historyProfileId, b.selected, directory, b.query, b.offset);
+      const page = await AppService.BrowseSnapshot(this.historyProfileId, b.selected, directory, b.activeQuery || "", b.offset);
       b.entries = [...b.entries, ...(page.entries || [])];
       b.offset = b.entries.length;
       b.more = page.more;

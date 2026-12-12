@@ -1059,3 +1059,8 @@ input[type="radio"]:disabled { opacity: .5; cursor: not-allowed; }
 .snapshot-preview-grid { display:flex; gap:10px; flex-wrap:wrap; }
 .snapshot-preview-grid > div { flex:1 1 240px; min-width:0; }
 .snapshot-preview-grid pre { max-height:35vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--control-bg); padding:10px; font-size:12px; user-select:text; }
+
+.snapshot-modal { width:min(1200px,100%); }
+.snapshot-fullscreen { width:calc(100vw - 32px); max-width:none; }
+.snapshot-fullscreen .snapshot-preview-grid pre { max-height:72vh; }
+.backup-result-item > div {display:grid;gap:4px;text-align:right;min-width:0;overflow-wrap:anywhere;}

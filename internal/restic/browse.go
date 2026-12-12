@@ -99,31 +99,40 @@ func (c *Client) DumpPath(ctx context.Context,id,filename string,out io.Writer) 
  return nil
 }
 
-type previewBuffer struct { bytes.Buffer; truncated bool }
+const previewPageSize = 256 << 10
+type previewBuffer struct { bytes.Buffer; skip int64; truncated bool }
 func (b *previewBuffer) Write(p []byte)(int,error){
  n:=len(p)
- remaining:=(256<<10)-b.Len()
+ if b.skip>0 { k:=int64(n); if k>b.skip {k=b.skip}; b.skip-=k; p=p[int(k):] }
+ remaining:=previewPageSize+4-b.Len()
  if len(p)>remaining { p=p[:remaining];b.truncated=true }
  _,_=b.Buffer.Write(p)
- if b.truncated { return len(p),fmt.Errorf("preview limit reached") }
+ if b.truncated { return 0,fmt.Errorf("preview page complete") }
  return n,nil
 }
-
 type FilePreview struct {
  Text string `json:"text"`
  Truncated bool `json:"truncated"`
  Binary bool `json:"binary"`
+ Offset int64 `json:"offset"`
+ NextOffset int64 `json:"nextOffset"`
 }
 func (c *Client) Preview(ctx context.Context,id,filename string)(FilePreview,error){
- var b previewBuffer
+ return c.PreviewPage(ctx,id,filename,0)
+}
+func (c *Client) PreviewPage(ctx context.Context,id,filename string,offset int64)(FilePreview,error){
+ if offset<0 {return FilePreview{},fmt.Errorf("invalid preview offset")}
+ b:=previewBuffer{skip:offset}
  err:=c.DumpPath(ctx,id,filename,&b)
- if err!=nil && !b.truncated { return FilePreview{},err }
+ if err!=nil && !b.truncated {return FilePreview{},err}
  data:=b.Bytes()
- if b.truncated {
-  for i:=0;i<3 && len(data)>0 && !utf8.Valid(data);i++ { data=data[:len(data)-1] }
+ more:=b.truncated || len(data)>previewPageSize
+ if more {
+  data=data[:previewPageSize]
+  for i:=0;i<3 && len(data)>0 && !utf8.Valid(data);i++ {data=data[:len(data)-1]}
  }
- if !utf8.Valid(data)||bytes.ContainsRune(data,0) { return FilePreview{Binary:true},nil }
- return FilePreview{Text:string(data),Truncated:b.truncated},nil
+ if !utf8.Valid(data)||bytes.ContainsRune(data,0) {return FilePreview{Binary:true,Offset:offset},nil}
+ return FilePreview{Text:string(data),Truncated:more,Offset:offset,NextOffset:offset+int64(len(data))},nil
 }
 
 type SnapshotChange struct {

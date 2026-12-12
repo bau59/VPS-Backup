@@ -182,7 +182,19 @@ type BackupSnapshot struct {
 	Paths      []string  `json:"paths"`
 }
 
+type BackupMetrics struct {
+ ProcessedBytes int64 `json:"processedBytes"`
+ Files int64 `json:"files"`
+ AddedBytes int64 `json:"addedBytes"`
+ PackedBytes int64 `json:"packedBytes"`
+}
+
 type BackupItemResult struct {
+ Kind string `json:"kind"`
+ SourcePath string `json:"sourcePath,omitempty"`
+ Metrics *BackupMetrics `json:"metrics,omitempty"`
+ DurationMillis int64 `json:"durationMillis"`
+ Reused bool `json:"reused"`
 	ItemID          string `json:"itemId"`
 	Name            string `json:"name"`
 	Type            string `json:"type"`
@@ -209,6 +221,9 @@ type BackupRunResult struct {
 }
 
 type RestoreItemResult struct {
+ Target string `json:"target,omitempty"`
+ Bytes int64 `json:"bytes"`
+ DurationMillis int64 `json:"durationMillis"`
 	ItemID     string `json:"itemId"`
 	Name       string `json:"name"`
 	Kind       string `json:"kind"`
@@ -243,6 +258,8 @@ type BackupManifest struct {
 }
 
 type BackupManifestItem struct {
+ Metrics *BackupMetrics `json:"metrics,omitempty"`
+ DurationMillis int64 `json:"durationMillis,omitempty"`
 	ItemID              string `json:"itemId"`
 	Name                string `json:"name"`
 	Type                string `json:"type"`
@@ -339,6 +356,8 @@ type RepositoryStats struct {
 }
 
 type OperationLog struct {
+ BackupReport *BackupRunResult `json:"backupReport,omitempty"`
+ RestoreReport *RestoreRunResult `json:"restoreReport,omitempty"`
 	ID string `json:"id"`
 	Kind string `json:"kind"`
 	ProfileID string `json:"profileId,omitempty"`
