@@ -13,15 +13,56 @@ import (
  "github.com/wailsapp/wails/v3/pkg/application"
 )
 
+const snapshotValidationCacheTTL = 30 * time.Second
+const snapshotValidationCacheLimit = 512
+
+func (s *AppService) snapshotValidationCached(key string, now time.Time) bool {
+ s.snapshotValidationMu.Lock()
+ defer s.snapshotValidationMu.Unlock()
+ expiresAt,ok:=s.snapshotValidationCache[key]
+ if !ok { return false }
+ if !now.Before(expiresAt) {
+  delete(s.snapshotValidationCache,key)
+  return false
+ }
+ return true
+}
+
+func (s *AppService) rememberSnapshotValidation(key string, now time.Time) {
+ s.snapshotValidationMu.Lock()
+ defer s.snapshotValidationMu.Unlock()
+ if s.snapshotValidationCache==nil { s.snapshotValidationCache=make(map[string]time.Time) }
+ if len(s.snapshotValidationCache)>=snapshotValidationCacheLimit {
+  for cacheKey,expiresAt:=range s.snapshotValidationCache {
+   if !now.Before(expiresAt) { delete(s.snapshotValidationCache,cacheKey) }
+  }
+  if len(s.snapshotValidationCache)>=snapshotValidationCacheLimit {
+   oldestKey:=""
+   var oldestExpiry time.Time
+   for cacheKey,expiresAt:=range s.snapshotValidationCache {
+    if oldestKey=="" || expiresAt.Before(oldestExpiry) { oldestKey,oldestExpiry=cacheKey,expiresAt }
+   }
+   delete(s.snapshotValidationCache,oldestKey)
+  }
+ }
+ s.snapshotValidationCache[key]=now.Add(snapshotValidationCacheTTL)
+}
+
 // Require an exact snapshot ID belonging to the selected profile.
 func (s *AppService) browserClient(ctx context.Context,profileID,snapshotID string)(*restic.Client,error){
  client,profile,err:=s.repositoryClient(profileID)
  if err!=nil{return nil,err}
  if !validManifestSnapshotID(snapshotID){return nil,fmt.Errorf("invalid snapshot ID")}
+ cacheKey:=profile.ID+"\x00"+profile.StoragePath+"\x00"+snapshotID
+ now:=time.Now()
+ if s.snapshotValidationCached(cacheKey,now) { return client,nil }
  snapshots,err:=client.Snapshots(ctx)
  if err!=nil{return nil,err}
  for _,snapshot:=range snapshots{
-  if snapshot.ID==snapshotID && containsTag(snapshot.Tags,"profile:"+profile.ID)&&!containsTag(snapshot.Tags,"kind:manifest"){return client,nil}
+  if snapshot.ID==snapshotID && containsTag(snapshot.Tags,"profile:"+profile.ID)&&!containsTag(snapshot.Tags,"kind:manifest"){
+   s.rememberSnapshotValidation(cacheKey,time.Now())
+   return client,nil
+  }
  }
  return nil,fmt.Errorf("snapshot does not belong to selected profile")
 }

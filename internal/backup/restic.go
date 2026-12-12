@@ -80,6 +80,10 @@ func BuildResticBackupCommand(options ResticBackupCommand) (string, error) {
 	}
 
 	var command strings.Builder
+	cleanupCommand := "rm -f -- " + shellQuote(options.PasswordFile)
+	command.WriteString("trap ")
+	command.WriteString(shellQuote(cleanupCommand))
+	command.WriteString(" EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; ")
 	if options.RequiresRoot {
 		command.WriteString("if [ \"$(id -u)\" -ne 0 ]; then echo 'this backup item requires root SSH access' >&2; exit 1; fi; ")
 	}
@@ -103,7 +107,6 @@ func BuildResticBackupCommand(options ResticBackupCommand) (string, error) {
 		command.WriteString(strings.Join(patterns, " "))
 		command.WriteString("; do for candidate in $pattern; do if [ -e \"$candidate\" ] || [ -L \"$candidate\" ]; then set -- \"$@\" \"$candidate\"; fi; done; done; ")
 		command.WriteString("if [ \"$#\" -eq 0 ]; then echo 'none of the selected component paths exists' >&2; exit 1; fi; ")
-		command.WriteString("exec ")
 		command.WriteString(shellQuote(options.BinaryPath))
 		command.WriteByte(' ')
 		command.WriteString(strings.Join(quotedArgs, " "))
@@ -111,7 +114,7 @@ func BuildResticBackupCommand(options ResticBackupCommand) (string, error) {
 		return command.String(), nil
 	}
 
-	command.WriteString("exec ")
+	command.WriteString("")
 	command.WriteString(shellQuote(options.BinaryPath))
 	command.WriteByte(' ')
 	command.WriteString(strings.Join(quotedArgs, " "))

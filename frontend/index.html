@@ -210,9 +210,9 @@
   <div class="overlay profile-overlay" x-show="profileFormOpen" x-transition.opacity @keydown.escape.window="handleProfileEscape()">
     <section class="modal modal-wide modal-profile">
       <div class="modal-head"><div><div class="eyebrow">BACKUP PROFILE</div><h2 x-text="profileForm.id ? 'Изменить профиль' : 'Новый профиль'"></h2></div><button type="button" class="icon-button" aria-label="Закрыть" @click="requestCloseProfile()">×</button></div>
-      <form @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
+      <form id="profile-form" @submit.prevent="saveProfile()" :class="{ 'is-saving': profileSaveBusy }">
         <label class="field"><span>Сервер-источник</span>
-          <select x-model="profileForm.serverId" x-select-ui="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required x-select-ui="profileForm.serverId">
+          <select x-model="profileForm.serverId" x-select-ui="profileForm.serverId" @change="changeProfileServer()" :disabled="profiles.some(p => p.id === profileForm.id && p.serverId)" required>
             <option value="">Выберите подключение</option>
             <template x-for="server in servers" :key="server.id"><option :value="server.id" x-text="server.name + ' — ' + server.host"></option></template>
           </select>
@@ -333,8 +333,8 @@
         </div>
         <details class="context-help"><summary>Источники и восстановление</summary><p>Пути источников относятся к удалённому серверу. Назначения используются при восстановлении. Базы и файлы будут храниться в одном локальном Restic-репозитории профиля.</p></details>
         <p class="form-error" x-show="formError" x-text="formError"></p>
-        <div class="modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
       </form>
+      <div class="modal-actions profile-modal-actions"><button type="button" class="button button-muted" @click="requestCloseProfile()" :disabled="profileSaveBusy">Отмена</button><button type="submit" form="profile-form" class="button button-primary" :disabled="profileSaveBusy" x-text="profileSaveBusy ? 'Сохранение…' : 'Сохранить профиль'"></button></div>
     </section>
   </div>
 

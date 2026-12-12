@@ -5,6 +5,7 @@ import (
  "bytes"
  "context"
  "encoding/json"
+ "errors"
  "fmt"
  "io"
  "path"
@@ -12,6 +13,8 @@ import (
  "time"
  "unicode/utf8"
 )
+
+var errStopJSONScan = errors.New("stop Restic JSON scan")
 
 type SnapshotEntry struct {
  Name string `json:"name"`
@@ -55,25 +58,34 @@ func (c *Client) scanJSON(ctx context.Context, args []string, visit func([]byte)
  return nil
 }
 
+func snapshotListArgs(id, directory, query string) []string {
+ args:=[]string{"ls","--json"}
+ if query!="" { args=append(args,"--recursive") }
+ args=append(args,id)
+ return append(args,directory)
+}
+
+func appendSnapshotEntry(result *SnapshotPage, entry SnapshotEntry, directory, query string, seen *int, offset int) error {
+ if entry.Path=="" || entry.Path==directory { return nil }
+ if query=="" && path.Dir(entry.Path)!=directory { return nil }
+ if query!="" && !strings.Contains(strings.ToLower(entry.Path),strings.ToLower(query)) { return nil }
+ *seen = *seen + 1
+ if *seen<=offset { return nil }
+ if len(result.Entries)>=250 { result.More=true;return errStopJSONScan }
+ result.Entries=append(result.Entries,entry)
+ return nil
+}
+
 func (c *Client) ListEntries(ctx context.Context,id, directory, query string,offset int) (SnapshotPage,error) {
  result:=SnapshotPage{Entries:[]SnapshotEntry{}}
  if !validSnapshotID(id)||!validBrowsePath(directory)||offset<0 { return result,fmt.Errorf("invalid snapshot listing request") }
- args:=[]string{"ls","--json",id}
- if query!="" { args=append(args,"--recursive") }
- if directory!="/" { args=append(args,directory) }
  seen:=0
- err:=c.scanJSON(ctx,args,func(line []byte) error {
+ err:=c.scanJSON(ctx,snapshotListArgs(id,directory,query),func(line []byte) error {
   var entry SnapshotEntry
   if err:=json.Unmarshal(line,&entry);err!=nil { return err }
-  if entry.Path=="" || entry.Path==directory { return nil }
-  if query=="" && path.Dir(entry.Path)!=directory { return nil }
-  if query!="" && !strings.Contains(strings.ToLower(entry.Path),strings.ToLower(query)) { return nil }
-  seen++
-  if seen<=offset { return nil }
-  if len(result.Entries)>=250 { result.More=true;return nil }
-  result.Entries=append(result.Entries,entry)
-  return nil
+  return appendSnapshotEntry(&result,entry,directory,query,&seen,offset)
  })
+ if errors.Is(err,errStopJSONScan) { err=nil }
  return result,err
 }
 
