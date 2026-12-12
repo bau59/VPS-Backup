@@ -53,7 +53,7 @@ func TestSnapshotListArgsAlwaysScopeDirectory(t *testing.T) {
 			name:      "recursive search stays in current directory",
 			directory: "/var/www",
 			query:     "index",
-			want:      []string{"ls", "--json", id, "--recursive", "/var/www"},
+			want:      []string{"ls", "--json", "--recursive", id, "/var/www"},
 		},
 	}
 	for _, test := range tests {
