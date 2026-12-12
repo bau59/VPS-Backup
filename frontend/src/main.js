@@ -304,7 +304,7 @@ Alpine.directive("select-ui", (el, { expression }, { effect, cleanup, evaluate }
 
 
 Alpine.data("app", () => ({
-  view: "servers",
+  view: "overview",
   loading: false,
   error: "",
   servers: [],
@@ -410,7 +410,7 @@ Alpine.data("app", () => ({
       const results = await Promise.all([AppService.GetServers(), AppService.GetProfiles()]);
       this.servers = results[0] || [];
       this.profiles = results[1] || [];
-      if (this.view === "operations") await this.loadOperations();
+      if (this.view === "operations" || this.view === "overview") await this.loadOperations();
     } catch (error) {
       this.error = this.errorMessage(error);
     } finally {
@@ -1321,6 +1321,36 @@ Alpine.data("app", () => ({
   closeRestore() {
     if (this.restoreBusy) return;
     this.restoreModalOpen = false;
+  },
+
+  backupOperations() {
+    return (this.operations || []).filter(operation => operation.kind === "backup" || Boolean(operation.backupReport));
+  },
+  backupOperationCount() {
+    return this.backupOperations().filter(operation => operation.status === "success").length;
+  },
+  latestBackup() {
+    return this.backupOperations()[0] || null;
+  },
+  latestBackupLabel() {
+    const operation = this.latestBackup();
+    return operation ? this.formatDateTime(operation.startedAt) : "Нет запусков";
+  },
+  latestBackupStatus() {
+    const operation = this.latestBackup();
+    if (!operation) return "Создайте первую копию";
+    return this.operationStatusLabel(operation.status);
+  },
+  scheduledProfileCount() {
+    return (this.profiles || []).filter(profile => profile.schedule?.enabled).length;
+  },
+  operationTitle(kind) {
+    const labels = { backup: "Резервное копирование", restore: "Восстановление", preflight: "Проверка плана", retention: "Очистка старых копий", integrity: "Проверка целостности", schedule: "Запуск по расписанию" };
+    return labels[kind] || kind || "Операция";
+  },
+  operationStatusLabel(status) {
+    const labels = { success: "Успешно", error: "Ошибка", running: "Выполняется", cancelled: "Остановлено" };
+    return labels[status] || status || "Неизвестно";
   },
 
   formatDateTime(value) {
