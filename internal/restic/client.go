@@ -23,7 +23,15 @@ type Client struct {
 	cacheDir   string
 }
 
+type BackupSummary struct {
+ TotalBytes int64 `json:"total_bytes_processed"`
+ TotalFiles int64 `json:"total_files_processed"`
+ AddedBytes int64 `json:"data_added"`
+ PackedBytes int64 `json:"data_added_packed"`
+}
+
 type Snapshot struct {
+ Summary *BackupSummary `json:"summary,omitempty"`
 	ID       string    `json:"id"`
 	ShortID  string    `json:"short_id"`
 	Time     time.Time `json:"time"`
@@ -418,6 +426,7 @@ type BackupStatus struct {
 }
 
 type BackupOutput struct {
+ summary *BackupSummary
 	pending    []byte
 	snapshotID string
 	parseErr   error
@@ -483,7 +492,11 @@ func (w *BackupOutput) parseLine(line []byte) {
 			PercentDone: event.PercentDone,
 		})
 	}
-	if event.MessageType == "summary" && w.onStatus != nil {
+	if event.MessageType == "summary" {
+ var summary BackupSummary
+ if json.Unmarshal(line, &summary)==nil { w.summary=&summary }
+ }
+ if event.MessageType == "summary" && w.onStatus != nil {
 		w.onStatus(BackupStatus{DataAdded: event.DataAdded})
 	}
 }
@@ -502,7 +515,7 @@ func (w *BackupOutput) Snapshot() (Snapshot, error) {
 	if len(shortID) > 8 {
 		shortID = shortID[:8]
 	}
-	return Snapshot{ID: w.snapshotID, ShortID: shortID}, nil
+	return Snapshot{ID: w.snapshotID, ShortID: shortID, Summary: w.summary}, nil
 }
 
 type limitedBuffer struct {

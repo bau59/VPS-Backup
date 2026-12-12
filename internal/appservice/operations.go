@@ -19,9 +19,9 @@ func (s *AppService) GetOperationLogs(limit int) []model.OperationLog {
 	return visible
 }
 
-func (s *AppService) recordOperation(kind string, profile model.Profile, serverName, status, message string, started time.Time, bytes int64) {
+func (s *AppService) recordOperation(kind string, profile model.Profile, serverName, status, message string, started time.Time, bytes int64, reports ...any) {
 	now := time.Now().UTC()
-	_ = s.store.AppendOperation(model.OperationLog{
+	entry := model.OperationLog{
 		ID: uuid.NewString(),
 		Kind: kind,
 		ProfileID: profile.ID,
@@ -33,5 +33,12 @@ func (s *AppService) recordOperation(kind string, profile model.Profile, serverN
 		CompletedAt: now,
 		DurationMillis: now.Sub(started).Milliseconds(),
 		Bytes: bytes,
-	})
+	}
+ for _, report := range reports {
+ switch v := report.(type) {
+ case model.BackupRunResult: entry.BackupReport=&v
+ case model.RestoreRunResult: entry.RestoreReport=&v
+ }
+ }
+ _ = s.store.AppendOperation(entry)
 }

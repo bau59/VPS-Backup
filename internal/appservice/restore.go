@@ -91,7 +91,7 @@ func (s *AppService) RestoreBackupItems(serverID, profileID, manifestSnapshotID 
 	bytesTransferred := restoreProgress.Bytes
 	if err != nil && strings.Contains(err.Error(), "another backup or restore operation") { bytesTransferred = 0 }
 	restoreProgressMu.Unlock()
-	s.recordOperation("restore", profile, serverName, status, message, started, bytesTransferred)
+	s.recordOperation("restore", profile, serverName, status, message, started, bytesTransferred, result)
 	return result, err
 }
 
@@ -232,7 +232,9 @@ func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID 
 	restoreProgressMu.Unlock()
 
 	for _, item := range items {
+ taskStarted:=time.Now()
 		restoreProgressMu.Lock()
+ bytesBefore:=restoreProgress.Bytes
 		restoreProgress.Stage = "Восстановление: " + item.Name
 		restoreProgressMu.Unlock()
 		command, err := backup.BuildRestoreCommand(item)
@@ -253,7 +255,13 @@ func (s *AppService) restoreBackupItems(serverID, profileID, manifestSnapshotID 
 			return result, fmt.Errorf("restore %q failed after %d of %d items: %w",
 				item.Name, result.CompletedItems, result.TotalItems, err)
 		}
-		result.Items = append(result.Items, model.RestoreItemResult{
+		restoreProgressMu.Lock()
+ taskBytes:=restoreProgress.Bytes-bytesBefore
+ restoreProgressMu.Unlock()
+ target:=item.RestorePath
+ if item.RestoreDatabaseName!="" {target=item.RestoreDatabaseName} else if target=="" {target=item.SourcePath}
+ result.Items = append(result.Items, model.RestoreItemResult{
+ Target:target, Bytes:taskBytes, DurationMillis:time.Since(taskStarted).Milliseconds(),
 			ItemID:     item.ItemID,
 			Name:       item.Name,
 			Kind:       item.Kind,

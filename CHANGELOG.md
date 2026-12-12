@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3
+
+- Dedicated local backup section, paged text preview and expanded viewer.
+- Per-task backup and restore metrics and persistent operation reports.
+- Clear component names and fixed search pagination.
+
+
 ## 0.5.1
 
 - Unify checkbox, radio and contextual help styling.

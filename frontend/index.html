@@ -21,12 +21,13 @@
     <button class="nav-item" :class="{active:view==='profiles'}" @click="view='profiles'">
       <span class="nav-icon">▱</span> Профили <span class="nav-count" x-text="profiles.length"></span>
     </button>
+    <button class="nav-item" :class="{active:view==='backups'}" @click="view='backups'; if (!historyProfileId && profiles.length) selectBackupProfile(profiles[0].id)">▣ Резервные копии</button>
     <button class="nav-item" :class="{active:view==='operations'}" @click="view='operations'; loadOperations()">
       <span class="nav-icon">≡</span> Операции
     </button>
     <div class="sidebar-bottom">
       <span class="status-dot"></span> Локальная конфигурация
-      <small>VPS Backup <span x-text="appInfo.version || '0.4.0'"></span></small>
+      <small>VPS Backup <span x-text="appInfo.version || '0.5.3'"></span></small>
     </div>
   </aside>
 
@@ -34,7 +35,7 @@
     <header class="topbar">
       <div>
         <div class="eyebrow">УПРАВЛЕНИЕ РЕЗЕРВНЫМИ КОПИЯМИ</div>
-        <h1 x-text="view==='servers' ? 'Серверы' : (view==='profiles' ? 'Профили резервирования' : 'Журнал операций')"></h1>
+        <h1 x-text="view==='servers' ? 'Серверы' : (view==='profiles' ? 'Профили резервирования' : (view==='backups' ? 'Резервные копии' : 'Журнал операций'))"></h1>
       </div>
       <div class="top-actions">
         <button class="button button-muted" @click="refresh()" :disabled="loading">Обновить</button>
@@ -44,7 +45,7 @@
     </header>
 
     <div class="content">
-      <div class="notice">
+      <div class="notice" x-show="view==='servers' || view==='profiles'">
         <strong>Планы резервирования</strong>
         <span>Профили задают типы данных, каталоги и исключения. Каждый профиль привязан к одному серверу. Выберите реальные источники на сервере.</span>
       </div>
@@ -124,6 +125,14 @@
           </template>
         </div>
       </section>
+      <section x-show="view==='backups'">
+        <div class="section-title"><div><h2>Локальные резервные копии</h2><p>Просмотр и извлечение данных без SSH</p></div></div>
+        <label class="field"><span>Профиль / сервер</span><select :value="historyProfileId" @change="selectBackupProfile($event.target.value)" :disabled="historyBusy || snapshotBusy"><option value="">Выберите профиль</option><template x-for="profile in profiles" :key="profile.id"><option :value="profile.id" x-text="profile.name + ' · ' + (servers.find(s=>s.id===profile.serverId)?.name || 'VPS')"></option></template></select></label>
+        <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked"><p x-text="historyRepositoryStatus?.message"></p><label class="field"><span>Пароль Restic</span><input type="password" x-model="historyPassword"></label><button class="button button-primary" @click="unlockHistory()" :disabled="historyBusy || !historyPassword || historyRepositoryStatus?.busy">Разблокировать</button></div>
+        <p x-show="historyBusy">Загрузка…</p><p class="form-error" x-text="historyError"></p>
+        <p class="muted" x-show="!historyBusy && historySnapshots.length===0">Нет доступных завершённых копий.</p>
+        <div class="history-list"><template x-for="run in historySnapshots" :key="run.id"><article class="history-item"><strong x-text="formatDateTime(run.time)"></strong><small x-text="run.serverName || run.hostname"></small><div class="history-actions"><button class="button button-primary" @click="openSnapshotBrowser(run)" :disabled="snapshotBusy">Содержимое</button><button class="button button-secondary" @click="openRestore(run)">Восстановить</button></div></article></template></div>
+      </section>
       <section x-show="view==='operations'">
         <div class="section-title"><div><h2>История операций</h2><p>Резервирование, восстановление, обслуживание и запуски по расписанию</p></div><button class="button button-secondary" @click="loadOperations()">Обновить журнал</button></div>
         <div class="empty" x-show="operations.length===0"><div class="empty-mark">≡</div><h3>Операций пока нет</h3><p>Здесь появятся результаты резервирования, восстановления и проверок.</p></div>
@@ -133,7 +142,8 @@
               <div class="history-item-head"><strong x-text="operation.kind"></strong><span class="tag" :class="operation.status==='success' ? 'tag-ready' : (operation.status==='running' ? 'tag-muted' : 'tag-warning')" x-text="operation.status"></span></div>
               <small x-text="(operation.profileName || 'Без профиля') + (operation.serverName ? ' · ' + operation.serverName : '') + ' · ' + formatDateTime(operation.startedAt)"></small>
               <p x-text="operation.message"></p>
-              <small x-text="'Длительность: ' + (operation.durationMillis || 0) + ' мс' + (operation.bytes ? ' · Передано: ' + formatBytes(operation.bytes) : '')"></small>
+              <small x-text="'Длительность: ' + duration(operation.durationMillis)"></small>
+              <details x-show="operation.backupReport || operation.restoreReport"><summary>Подробный отчёт</summary><p x-text="(operation.backupReport || operation.restoreReport)?.completedItems + ' / ' + (operation.backupReport || operation.restoreReport)?.totalItems"></p><template x-for="item in ((operation.backupReport || operation.restoreReport)?.items || [])" :key="item.snapshotId"><div class="backup-result-item"><span x-text="reportName(item)"></span><div><small x-text="item.sourcePath || item.target || item.databaseName || ''"></small><small x-text="item.metrics ? 'Обработано: ' + formatBytes(item.metrics.processedBytes) + ' · Новые данные: ' + formatBytes(item.metrics.addedBytes) : (item.bytes != null ? 'Передано: ' + formatBytes(item.bytes) : 'Статистика недоступна')"></small><small x-text="duration(item.durationMillis)"></small></div></div></template><p x-text="operation.backupReport?.retentionWarning || ''"></p></details>
             </article>
           </template>
         </div>
@@ -441,13 +451,13 @@
       </div>
       <div class="backup-result" x-show="backupResult">
         <strong>Резервирование завершено</strong>
-        <span x-text="'Сохранено потоков: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems"></span>
+        <span x-text="'Выполнено задач: ' + backupResult?.completedItems + ' из ' + backupResult?.totalItems + ' · ' + reportDuration(backupResult || {})"></span>
         <p class="form-error" x-show="backupResult?.retentionWarning" x-text="backupResult?.retentionWarning"></p>
         <span class="muted" x-text="'Манифест завершённого запуска: ' + (backupResult?.manifestSnapshotId || 'не создан')"></span>
         <template x-for="item in (backupResult?.items || [])" :key="item.snapshotId">
           <div class="backup-result-item">
-            <span x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></span>
-            <code x-text="item.snapshotId.slice(0, 12)"></code>
+            <span x-text="reportName(item)"></span>
+            <div><small x-text="item.sourcePath || item.databaseName || item.kind"></small><small x-text="item.metrics ? 'Обработано: ' + formatBytes(item.metrics.processedBytes) + ' · Новые данные: ' + formatBytes(item.metrics.addedBytes) + ' · Файлов: ' + item.metrics.files : 'Статистика недоступна'"></small><small x-text="(item.reused ? 'Повторно использован снимок · ' : '') + duration(item.durationMillis)"></small><code x-text="item.snapshotId.slice(0, 12)"></code></div>
           </div>
         </template>
         <div class="backup-result-skipped" x-show="(backupResult?.skippedItems || []).length">
@@ -507,11 +517,11 @@
 
   <!-- Local snapshot browser -->
   <div class="overlay overlay-confirm" x-show="snapshotBrowser" @keydown.escape.window="if (!snapshotBusy) snapshotBrowser=null">
-    <section class="modal modal-wide snapshot-modal" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
+    <section class="modal modal-wide snapshot-modal" :class="{'snapshot-fullscreen':snapshotBrowser?.fullscreen}" role="dialog" aria-modal="true" aria-labelledby="snapshot-title">
       <div class="modal-head"><div><div class="eyebrow">ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ · ТОЛЬКО ЧТЕНИЕ</div><h2 id="snapshot-title">Содержимое резервной копии</h2><p class="form-hint" x-text="formatDateTime(snapshotBrowser?.run?.time)"></p></div><button class="icon-button" @click="snapshotBrowser=null" :disabled="snapshotBusy" aria-label="Закрыть">×</button></div>
       <template x-if="snapshotBrowser">
         <div>
-          <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" x-select-ui="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="item.name + (item.databaseName ? ' / ' + item.databaseName : '')"></option></template></select></label>
+          <label class="field"><span>Компонент</span><select x-model="snapshotBrowser.selected" x-select-ui="snapshotBrowser.selected" @change="selectSnapshotItem()" :disabled="snapshotBusy"><template x-for="item in snapshotBrowser.items" :key="item.snapshotId"><option :value="item.snapshotId" x-text="reportName(item)"></option></template></select></label>
           <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер снимка</button></div>
           <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
           <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
@@ -526,7 +536,7 @@
           <div class="repository-status"><strong>Сравнение с другим запуском</strong><label class="field"><span>Исходный снимок</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
             <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
           </div>
-          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><p x-show="snapshotBrowser.preview.truncated">Показаны первые 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
+          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><div class="snapshot-toolbar" x-show="!snapshotBrowser.preview.binary && !snapshotBrowser.preview.before"><button class="button button-secondary" :disabled="snapshotBusy || !(snapshotBrowser.preview.previousOffsets || []).length" @click="previewPage(snapshotBrowser.preview.previousOffsets.at(-1),true)">Назад</button><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.preview.truncated" @click="previewPage(snapshotBrowser.preview.nextOffset)">Следующая страница</button><span x-text="'Смещение: ' + formatBytes(snapshotBrowser.preview.offset || 0)"></span><button class="button button-secondary" @click="snapshotBrowser.fullscreen=!snapshotBrowser.fullscreen">Развернуть / свернуть</button></div><p x-show="snapshotBrowser.preview.before && snapshotBrowser.preview.truncated">Сравнение первых 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
         </div>
       </template>
       <p class="browser-state" x-show="snapshotBusy">Чтение локального репозитория…</p><p class="form-error" x-show="snapshotError" x-text="snapshotError"></p>
@@ -639,9 +649,9 @@
       </div>
       <div class="restore-result" x-show="restoreResult">
         <strong>Перенос завершён</strong>
-        <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems"></span>
+        <span x-text="'Восстановлено: ' + restoreResult?.completedItems + ' из ' + restoreResult?.totalItems + ' · ' + reportDuration(restoreResult || {})"></span>
         <template x-for="item in (restoreResult?.items || [])" :key="item.itemId + ':' + item.snapshotId">
-          <div class="backup-result-item"><span x-text="item.name"></span><code x-text="item.snapshotId.slice(0, 12)"></code></div>
+          <div class="backup-result-item"><span x-text="reportName(item)"></span><div><small x-text="item.target"></small><small x-text="formatBytes(item.bytes) + ' · ' + duration(item.durationMillis)"></small><code x-text="item.snapshotId.slice(0, 12)"></code></div></div>
         </template>
         <div class="backup-result-skipped" x-show="(restoreResult?.skippedItems || []).length">
           <strong>Не перенесено</strong>

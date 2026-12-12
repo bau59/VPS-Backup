@@ -253,7 +253,7 @@ func (s *AppService) runBackupRecorded(serverID, profileID string, fresh bool) (
 		backupProgress.Stage = "Ошибка"
 	}
 	progressMu.Unlock()
-	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred)
+	s.recordOperation("backup", profile, serverName, status, message, started, bytesTransferred, result)
 	return result, err
 }
 
@@ -481,6 +481,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 
 	var taskErrors []string
 	for taskIndex, task := range executableTasks {
+ taskStarted := time.Now()
 		if ctx.Err() != nil { return result, ctx.Err() }
 		progressMu.Lock()
 		backupProgress.CurrentTask = taskIndex + 1
@@ -533,9 +534,12 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 
 		checkpoint.Snapshots[task.filename] = snapshot.ID
 		if err := s.store.SaveBackupCheckpoint(profile.ID, checkpoint); err != nil { return result, err }
-		itemResult := model.BackupItemResult{
+		var metrics *model.BackupMetrics
+ if snapshot.Summary != nil { metrics=&model.BackupMetrics{ProcessedBytes:snapshot.Summary.TotalBytes, Files:snapshot.Summary.TotalFiles, AddedBytes:snapshot.Summary.AddedBytes, PackedBytes:snapshot.Summary.PackedBytes} }
+ itemResult := model.BackupItemResult{
+ Kind:task.kind, SourcePath:task.sourcePath, Metrics:metrics, DurationMillis:time.Since(taskStarted).Milliseconds(), Reused:reuse,
 			ItemID:          task.item.ID,
-			Name:            task.item.Name,
+			Name:            backupTaskDisplayName(task),
 			Type:            task.item.Type,
 			SystemComponent: task.item.SystemComponent,
 			SnapshotID:      snapshot.ID,
@@ -553,6 +557,7 @@ func (s *AppService) runBackup(serverID, profileID string, fresh bool) (model.Ba
 		manifest.Items = append(manifest.Items, model.BackupManifestItem{
 			ItemID:              task.item.ID,
 			Name:                backupTaskDisplayName(task),
+ Metrics:metrics, DurationMillis:itemResult.DurationMillis,
 			Type:                task.item.Type,
 			Kind:                task.kind,
 			SourcePath:          firstNonEmpty(task.sourcePath, task.item.SourcePath),
@@ -851,6 +856,7 @@ func (s *AppService) findServer(serverID string) (model.Server, error) {
 }
 
 func backupTaskDisplayName(task backupTask) string {
+ switch task.kind { case "system-open-go-panel": return "Open Go Panel — конфигурация"; case "system-open-go-panel-database": return "Open Go Panel — SQLite" }
 	if task.kind == "database-globals" {
 		if task.engine == model.DatabaseEnginePostgreSQL {
 			return "PostgreSQL roles"
