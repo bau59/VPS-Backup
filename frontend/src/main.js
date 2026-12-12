@@ -955,7 +955,7 @@ Alpine.data("app", () => ({
     try {
       if (!this.backupRepositoryStatus?.unlocked) {
         if (!this.backupPassword) {
-          throw new Error("Введите пароль Restic для создания или разблокировки хранилища.");
+          throw new Error("Введите пароль хранилища для создания или разблокировки.");
         }
         this.backupRepositoryStatus = await AppService.InitializeProfileRepository(
           this.backupForm.profileId,
