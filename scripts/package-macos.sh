@@ -111,7 +111,13 @@ ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
 mkdir -p "$STAGING_DIR"
 ditto "$APP_BUNDLE" "$STAGING_DIR/$APP_NAME.app"
 ln -s /Applications "$STAGING_DIR/Applications"
-hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGING_DIR" -ov -format UDZO "$DMG_PATH"
+if ! hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING_DIR" -ov -format UDZO "$DMG_PATH"; then
+  echo "hdiutil create failed; available disk space and staging contents:" >&2
+  df -h "$DIST_DIR" >&2 || true
+  ls -lah "$DIST_DIR" >&2 || true
+  hdiutil info >&2 || true
+  exit 1
+fi
 
 unzip -Z -1 "$ZIP_PATH" | grep -Fx "$APP_NAME.app/Contents/MacOS/vps-backup" >/dev/null
 hdiutil attach "$DMG_PATH" -readonly -nobrowse -mountpoint "$MOUNT_POINT" -quiet
