@@ -261,19 +261,22 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   overflow: hidden;
 }
 .modal-profile > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 4px 2px 0;
+  padding: 0 4px 16px 0;
 }
 .modal-profile .modal-head {
   flex: 0 0 auto;
 }
-.modal-profile .modal-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding-bottom: 8px;
+.modal-profile > .profile-modal-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid #2d3e53;
   background: #142235;
 }
 .modal-profile form.is-saving {
