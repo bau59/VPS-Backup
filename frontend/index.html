@@ -67,7 +67,7 @@
                 <article class="dashboard-profile">
                   <div class="dashboard-profile-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 10h6"/></svg></div>
                   <div class="dashboard-profile-copy"><strong x-text="profile.name"></strong><span x-text="(servers.find(s=>s.id===profile.serverId)?.name || 'Сервер не назначен') + ' · ' + (profile.items || []).length + ' источников'"></span><small x-text="profile.schedule?.enabled ? 'По расписанию' : 'Запуск вручную'"></small></div>
-                  <div class="dashboard-profile-actions"><button class="button button-primary button-small" @click="openBackup(profile)">Запустить</button><button class="icon-button icon-button-light" title="Открыть настройки" @click="editProfile(profile)"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button></div>
+                  <div class="dashboard-profile-actions"><button class="button button-primary button-small" @click="openBackup(profile)">Запустить</button><button class="icon-button icon-button-light" title="Открыть настройки" @click="editProfile(profile)" aria-label="Открыть настройки"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button></div>
                 </article>
               </template>
             </div>
@@ -141,7 +141,7 @@
               <div class="profile-card-footer">
                 <button class="button button-primary" @click="openBackup(profile)">Запустить</button>
                 <button class="button button-secondary button-icon" @click="showProfileBackups(profile)" title="Резервные копии" aria-label="Резервные копии"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-archive"></use></svg></button>
-                <button class="icon-button icon-button-light" title="Настройки плана" @click="editProfile(profile)"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button>
+                <button class="icon-button icon-button-light" title="Настройки плана" @click="editProfile(profile)" aria-label="Настройки плана"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button>
                 <details class="profile-more"><summary title="Дополнительные действия" aria-label="Дополнительные действия"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-more"></use></svg></summary><div><button type="button" @click="openMaintenance(profile)">Проверка и хранение</button><button type="button" class="danger-action" @click="deleteProfile(profile)">Удалить план</button></div></details>
               </div>
             </article>
@@ -376,7 +376,7 @@
   <!-- SFTP browser -->
   <div class="overlay" x-show="browserOpen" x-transition.opacity @keydown.escape.window="browserOpen=false">
     <section class="modal modal-browser" @click.outside="browserOpen=false">
-      <div class="modal-head"><div><div class="eyebrow">SFTP FILE BROWSER</div><h2 x-text="browseServer?.name || 'Удалённые каталоги'"></h2></div><button class="icon-button" @click="browserOpen=false">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">SFTP FILE BROWSER</div><h2 x-text="browseServer?.name || 'Удалённые каталоги'"></h2></div><button class="icon-button" title="Закрыть" aria-label="Закрыть" @click="browserOpen=false">×</button></div>
       <div class="browser-toolbar"><button class="button button-secondary button-icon" @click="goParent()" :disabled="browsePath==='/'" title="Вверх на один каталог" aria-label="Вверх на один каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-up"></use></svg></button><code x-text="browsePath"></code><button class="button button-secondary button-icon" @click="loadRemoteDirectory(browsePath)" :disabled="browserBusy" title="Обновить каталог" aria-label="Обновить каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-refresh"></use></svg></button></div>
       <div class="browser-list">
         <div class="browser-state" x-show="browserBusy">Чтение каталога…</div>
@@ -402,7 +402,7 @@
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title">
       <div class="modal-head">
         <div><div class="eyebrow">RESTIC BACKUP</div><h2 id="backup-dialog-title" x-text="'Создание копии: ' + (backupForm.profileName || '')"></h2></div>
-        <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy">×</button>
+        <button class="icon-button" title="Закрыть" @click="backupModalOpen=false" :disabled="backupBusy" aria-label="Закрыть">×</button>
       </div>
 
       <div class="form-grid">
@@ -494,7 +494,7 @@
     <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
       <div class="modal-head">
         <div><div class="eyebrow">RESTIC SNAPSHOTS</div><h2 id="history-dialog-title" x-text="'История: ' + historyProfileName"></h2></div>
-        <button class="icon-button" title="Закрыть" @click="historyModalOpen=false">×</button>
+        <button class="icon-button" title="Закрыть" @click="historyModalOpen=false" aria-label="Закрыть">×</button>
       </div>
       <div class="repository-status" x-show="historyRepositoryStatus?.busy"><p x-text="historyRepositoryStatus?.message"></p></div>
       <div class="repository-status" x-show="historyRepositoryStatus?.initialized && !historyRepositoryStatus?.unlocked && !historyRepositoryStatus?.busy">
@@ -580,7 +580,7 @@
           <h2 id="restore-dialog-title">Перенос на новый VPS</h2>
           <p class="form-hint" x-text="restoreProfileName + ' · ' + formatDateTime(restoreSnapshot?.time)"></p>
         </div>
-        <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy">×</button>
+        <button class="icon-button" title="Закрыть" @click="closeRestore()" :disabled="restoreBusy" aria-label="Закрыть">×</button>
       </div>
 
       <div class="browser-state" x-show="restoreBusy && !restoreManifest">Чтение состава резервной копии…</div>
@@ -698,7 +698,7 @@
   <!-- Profile maintenance -->
   <div class="overlay" x-show="maintenanceModalOpen" x-transition.opacity>
     <section class="modal modal-wide" role="dialog" aria-modal="true">
-      <div class="modal-head"><div><div class="eyebrow">PROFILE HEALTH</div><h2 x-text="'Проверка: ' + (maintenanceProfile?.name || '')"></h2></div><button class="icon-button" @click="maintenanceModalOpen=false">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">PROFILE HEALTH</div><h2 x-text="'Проверка: ' + (maintenanceProfile?.name || '')"></h2></div><button class="icon-button" title="Закрыть" aria-label="Закрыть" @click="maintenanceModalOpen=false">×</button></div>
       <div class="repository-status" x-show="repositoryStats">
         <div class="repository-status-head"><strong>Хранилище Restic</strong><span class="tag" x-text="repositoryStats?.snapshotCount + ' снимков'"></span></div>
         <p x-text="'Размер данных: ' + formatBytes(repositoryStats?.totalSizeBytes || 0)"></p>
@@ -738,7 +738,7 @@
     <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" @click.outside="cancelDelete()">
       <div class="modal-head">
         <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
-        <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy">×</button>
+        <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy" aria-label="Закрыть">×</button>
       </div>
       <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'План «' + deleteConfirmation.name + '» и пароль хранилища будут удалены из локальной конфигурации и системного хранилища. Данные резервных копий в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
       <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
