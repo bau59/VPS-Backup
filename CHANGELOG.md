@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Fix light-theme hover, focus, read-only and disabled controls, checkbox and switch contrast, and the plan editor footer.
+- Compact the desktop workspace, server and plan lists, source editor and operation history; remove the promotional overview banner.
+- Preserve backup, restore, SSH, scheduling and repository behavior.
+
 ## 0.6.0
 
 - Reworked the main workspace around a clear overview and primary backup workflow.
