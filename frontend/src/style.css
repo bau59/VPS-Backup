@@ -471,9 +471,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   line-height: 1.4;
   transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
 }
-.field input:not([type="checkbox"]):not([type="radio"]):hover,
+.field input:not([type=checkbox]):not([type=radio]):hover:not(:disabled):not([readonly]),
 .field select:hover:not(:disabled),
-.field textarea:hover {
+.field textarea:hover:not(:disabled) {
   border-color: var(--control-border-hover);
   background-color: var(--control-bg-hover);
 }
@@ -1117,7 +1117,6 @@ html { background:var(--app-bg); } body { min-width:320px; background:var(--app-
 .icon-button svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 
 /* Compact desktop layouts and shared control states */
-.field input:not([type=checkbox]):not([type=radio]):hover:not(:disabled):not([readonly]), .field select:hover:not(:disabled), .field textarea:hover:not(:disabled) { background-color:var(--control-bg-hover); border-color:var(--control-border-hover); }
 .field input:not([type=checkbox]):not([type=radio]):is(:disabled,[readonly]), .field select:disabled,.field textarea:disabled { background-color:#f1f4f7; color:#64748b; opacity:1; }
 .field input:disabled,.field select:disabled,.field textarea:disabled { cursor:not-allowed; }
 .field input:not([type=checkbox]):not([type=radio]):user-invalid,.field textarea:user-invalid,.field select:user-invalid { border-color:var(--danger); }
@@ -1128,8 +1127,7 @@ input[type=checkbox]:hover:not(:disabled),input[type=radio]:hover:not(:disabled)
 .setting-switch { min-height:34px; padding:6px 9px; } .setting-switch>span { color:var(--ink-soft); }
 .custom-select-trigger { min-height:34px; padding:6px 9px; border-radius:6px; } .custom-select.is-disabled .custom-select-trigger { opacity:1; color:#64748b; }
 .custom-select-option { min-height:30px; padding:5px 8px; } .field textarea { min-height:76px; }
-.modal-actions { background:var(--surface); } .modal-profile>form { padding:0 4px 8px 0; }
-.modal-profile>.profile-modal-actions { background:var(--surface); border-color:var(--line); }
+.modal-profile>form { padding:0 4px 8px 0; }
 .form-section-title { margin:10px 0 8px; padding-top:10px; } .form-section-title>span,.form-section-title small { display:none; }
 .advanced-settings { margin:8px 0; padding:9px; border-radius:6px; } .context-help { padding:8px 10px; margin:8px 0; }
 .discovery-panel { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 8px; padding:8px; max-height:220px; overflow:auto; } .discovery-panel>.repository-status-head,.discovery-panel>p,.discovery-panel>span { grid-column:1/-1; } .discovery-choice { padding:5px 7px; align-items:center; }
@@ -1141,3 +1139,11 @@ input[type=checkbox]:hover:not(:disabled),input[type=radio]:hover:not(:disabled)
 .stats-grid { margin:0 0 12px; gap:8px; } .dashboard-grid { margin-top:12px; gap:10px; } .dashboard-panel { padding:12px; } .scheduler-card { margin-top:12px; padding:10px 12px; } .snapshot-entry { padding:6px 9px; } .snapshot-entry-name { gap:1px; } .snapshot-entry-name small { color:var(--muted); } .snapshot-list { max-height:48vh; } .snapshot-toolbar .field { margin-bottom:0; }
 @media(max-width:1180px) { .compact-list>.card { grid-template-columns:minmax(150px,1fr) minmax(100px,1fr); } .compact-list .profile-card-footer { justify-content:flex-start; flex-wrap:wrap; } }
 @media(max-width:620px) { .compact-list>.card,.backups-list .history-item,.journal-list .history-item>summary,.discovery-panel { grid-template-columns:1fr; } .compact-list .profile-card-footer .button-primary { flex:0 0 auto; } .topbar { min-height:0; } .sidebar { width:100%; flex-basis:auto; } }
+
+/* Native desktop-style browser, journal and dialog actions */
+.modal:not(.modal-profile) .modal-actions { position:sticky; bottom:0; z-index:2; background:var(--surface); }
+.journal-filters { display:flex; flex-wrap:wrap; gap:10px; } .journal-filters .field { width:min(190px,100%); }
+.journal-list .history-item { display:block; } .journal-list .history-item>summary { grid-template-columns:minmax(110px,1fr) max-content minmax(140px,1.5fr); } .journal-list .history-item>summary strong::before { content:'›'; display:inline-block; margin-right:6px; color:var(--muted); } .journal-list .history-item[open]>summary strong::before { transform:rotate(90deg); }
+.snapshot-workspace { display:grid; grid-template-columns:minmax(140px,190px) minmax(0,1fr); gap:12px; align-items:start; } .snapshot-sources { border:1px solid var(--line); border-radius:6px; max-height:60vh; overflow:auto; padding:5px; } .snapshot-sources h3 { margin:4px 7px 8px; font-size:12px; color:var(--muted); font-weight:600; } .snapshot-source { display:block; width:100%; min-height:32px; padding:6px 8px; border:1px solid transparent; border-radius:5px; text-align:left; color:var(--ink-soft); font-size:12px; overflow-wrap:anywhere; } .snapshot-source:hover:not(:disabled) { background:var(--control-bg-hover); } .snapshot-source.is-selected { color:var(--accent-strong); background:#eaf5f1; border-color:#d8ece4; } .snapshot-main,.snapshot-file-list,.snapshot-preview-pane { min-width:0; } .snapshot-file-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; } .snapshot-preview-pane { min-height:160px; padding:8px; border:1px solid var(--line); border-radius:6px; } .snapshot-preview-pane>.repository-status { margin:0; padding:0; border:0; } .snapshot-preview-pane>.form-hint { margin:8px 0; } .snapshot-preview-pane .snapshot-toolbar { flex-wrap:wrap; } .snapshot-file-list .snapshot-entry { flex-wrap:wrap; } .snapshot-file-list .snapshot-entry-name { flex-basis:100%; } .snapshot-file-list .snapshot-entry .button { min-height:28px; } .snapshot-compare { padding:8px 10px; } .snapshot-compare>summary { cursor:pointer; font-weight:600; } .snapshot-compare[open]>summary { margin-bottom:8px; } .snapshot-fullscreen .snapshot-file-grid { grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); } .snapshot-main .snapshot-toolbar { flex-wrap:wrap; } .snapshot-main .snapshot-toolbar>code { flex-basis:150px; }
+@media(max-width:1000px) { .snapshot-file-grid,.snapshot-fullscreen .snapshot-file-grid { grid-template-columns:1fr; } }
+@media(max-width:620px) { .snapshot-workspace,.journal-list .history-item>summary { grid-template-columns:1fr; } .snapshot-sources { max-height:140px; } }
