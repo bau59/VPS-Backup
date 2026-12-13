@@ -8,6 +8,7 @@
   <title>VPS Backup</title>
 </head>
 <body>
+<svg class="ui-icon-defs" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs><symbol id="ui-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></symbol><symbol id="ui-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></symbol><symbol id="ui-edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></symbol><symbol id="ui-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3z"/></symbol><symbol id="ui-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 17h6"/></symbol><symbol id="ui-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol><symbol id="ui-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3-.8 2.5-2 .9-2.4-1.1-2 3.4 1.8 1.9v2.8l-1.8 1.9 2 3.4 2.4-1.1 2 .9.8 2.5h4l.8-2.5 2-.9 2.4 1.1 2-3.4-1.8-1.9v-2.8l1.8-1.9-2-3.4-2.4 1.1-2-.9L14 3z"/></symbol><symbol id="ui-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></symbol><symbol id="ui-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5"/></symbol><symbol id="ui-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="ui-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9m-3-3 3-3m-6 0 3-3"/></symbol><symbol id="ui-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-6"/></symbol><symbol id="ui-box" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 8v9l9 5 9-5V8M12 13v9"/></symbol><symbol id="ui-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol><symbol id="ui-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol><symbol id="ui-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7"/></symbol><symbol id="ui-up" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol><symbol id="ui-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol><symbol id="ui-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol><symbol id="ui-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol><symbol id="ui-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="ui-maximize" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol><symbol id="ui-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol></defs></svg>
 <div id="app" x-data="app" x-init="init()" x-cloak>
   <aside class="sidebar">
     <div class="brand">
@@ -33,7 +34,7 @@
     </button>
     <div class="sidebar-bottom">
       <div class="sidebar-health"><span class="status-dot"></span><span>Приложение готово</span></div>
-      <small>VPS Backup <span x-text="appInfo.version || '0.6.1'"></span></small>
+      <small>VPS Backup <span x-text="appInfo.version || '0.6.2'"></span></small>
     </div>
   </aside>
 
@@ -43,7 +44,7 @@
         <h1 x-text="view==='overview' ? 'Обзор' : (view==='servers' ? 'Серверы' : (view==='profiles' ? 'Планы копирования' : (view==='backups' ? 'Резервные копии' : 'Журнал операций')))"></h1>
       </div>
       <div class="top-actions">
-        <button class="button button-quiet" @click="refresh()" :disabled="loading" aria-label="Обновить данные"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg><span>Обновить</span></button>
+        <button class="button button-secondary button-icon" @click="refresh()" :disabled="loading" title="Обновить данные" aria-label="Обновить данные"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-refresh"></use></svg></button>
         <button class="button button-primary" x-show="view==='servers'" @click="openNewServer()">Добавить сервер</button>
         <button class="button button-primary" x-show="view==='profiles'" @click="openNewProfile()">Создать план</button>
       </div>
@@ -110,9 +111,9 @@
               </div>
               <div class="server-card-meta"><span x-text="server.authMethod==='password' ? 'Авторизация по паролю' : 'Авторизация SSH-ключом'"></span><span x-text="profiles.filter(p=>p.serverId===server.id).length + ' планов'"></span></div>
               <div class="profile-card-footer">
-                <button class="button button-secondary" @click="openBrowser(server)">Открыть каталоги</button>
-                <button class="button button-muted" @click="editServer(server)">Изменить</button>
-                <details class="profile-more"><summary aria-label="Дополнительные действия">•••</summary><div><button type="button" class="danger-action" @click="deleteServer(server)">Удалить сервер</button></div></details>
+                <button class="button button-secondary button-icon" @click="openBrowser(server)" title="Открыть каталоги" aria-label="Открыть каталоги"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-folder"></use></svg></button>
+                <button class="button button-secondary button-icon" @click="editServer(server)" title="Изменить сервер" aria-label="Изменить сервер"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-edit"></use></svg></button>
+                <details class="profile-more"><summary title="Дополнительные действия" aria-label="Дополнительные действия"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-more"></use></svg></summary><div><button type="button" class="danger-action" @click="deleteServer(server)">Удалить сервер</button></div></details>
               </div>
             </article>
           </template>
@@ -132,16 +133,16 @@
             <article class="card profile-card">
               <div class="profile-card-top">
                 <div class="profile-mark"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 7h8M8 10h6"/></svg></div>
-                <div class="card-main"><h3 x-text="profile.name"></h3><p x-text="servers.find(s => s.id === profile.serverId)?.name || 'Сервер не назначен'"></p></div>
-                <span class="profile-state" :class="profile.schedule?.enabled ? 'profile-state-active' : ''" x-text="profile.schedule?.enabled ? 'По расписанию' : 'Вручную'"></span>
+                <div class="card-main" :title="profile.description || profile.name"><h3 x-text="profile.name"></h3><p x-text="servers.find(s => s.id === profile.serverId)?.name || 'Сервер не назначен'"></p></div>
+                
               </div>
-              <div class="profile-summary"><strong x-text="(profile.items || []).length + ' источников'"></strong><small class="block" x-show="profile.description" x-text="profile.description"></small></div>
-              <div class="profile-storage"><span>Хранилище</span><code x-text="profile.storagePath || 'Папка не выбрана'"></code></div>
+              <div class="profile-summary"><strong x-text="(profile.items || []).length + ' источников'"></strong><span class="profile-state" :class="profile.schedule?.enabled ? 'profile-state-active' : ''" x-text="profile.schedule?.enabled ? 'По расписанию' : 'Вручную'"></span></div>
+              <div class="profile-storage" :title="profile.storagePath || 'Папка не выбрана'"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-folder"></use></svg><code x-text="profile.storagePath || 'Папка не выбрана'"></code></div>
               <div class="profile-card-footer">
                 <button class="button button-primary" @click="openBackup(profile)">Запустить</button>
-                <button class="button button-secondary" @click="showProfileBackups(profile)">Копии</button>
+                <button class="button button-secondary button-icon" @click="showProfileBackups(profile)" title="Резервные копии" aria-label="Резервные копии"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-archive"></use></svg></button>
                 <button class="icon-button icon-button-light" title="Настройки плана" @click="editProfile(profile)"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/></svg></button>
-                <details class="profile-more"><summary aria-label="Дополнительные действия">•••</summary><div><button type="button" @click="openMaintenance(profile)">Проверка и хранение</button><button type="button" class="danger-action" @click="deleteProfile(profile)">Удалить план</button></div></details>
+                <details class="profile-more"><summary title="Дополнительные действия" aria-label="Дополнительные действия"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-more"></use></svg></summary><div><button type="button" @click="openMaintenance(profile)">Проверка и хранение</button><button type="button" class="danger-action" @click="deleteProfile(profile)">Удалить план</button></div></details>
               </div>
             </article>
           </template>
@@ -155,7 +156,7 @@
         <div class="history-list backups-list"><template x-for="run in historySnapshots" :key="run.id"><article class="history-item"><strong x-text="formatDateTime(run.time)"></strong><small x-text="run.serverName || run.hostname"></small><div class="history-actions"><button class="button button-primary" @click="openSnapshotBrowser(run)" :disabled="snapshotBusy">Содержимое</button><button class="button button-secondary" @click="openRestore(run)">Восстановить</button></div></article></template></div>
       </section>
       <section x-show="view==='operations'" x-data="{ operationFilter: '', operationKind: '' }">
-        <div class="section-title"><div><h2>История операций</h2><p>Резервирование, восстановление, обслуживание и запуски по расписанию</p></div><button class="button button-secondary" @click="loadOperations()">Обновить журнал</button></div>
+        <div class="section-title"><div><h2>История операций</h2><p>Резервирование, восстановление, обслуживание и запуски по расписанию</p></div><button class="button button-secondary button-icon" @click="loadOperations()" title="Обновить журнал" aria-label="Обновить журнал"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-refresh"></use></svg></button></div>
         <div class="empty" x-show="operations.length===0"><div class="empty-mark">≡</div><h3>Операций пока нет</h3><p>Здесь появятся результаты резервирования, восстановления и проверок.</p></div>
         <div class="journal-filters" x-show="operations.length>0">
           <label class="field"><span>Тип операции</span><select x-model="operationKind"><option value="">Все операции</option><option value="backup">Копирование</option><option value="restore">Восстановление</option><option value="preflight">Проверка плана</option><option value="retention">Очистка</option><option value="integrity">Целостность</option><option value="schedule">Расписание</option></select></label>
@@ -198,7 +199,7 @@
             <label class="field"><span>Пароль <small x-show="serverForm.id">пусто — не менять</small></span><input type="password" x-model="serverForm.password" autocomplete="new-password"></label>
           </template>
           <template x-if="serverForm.authMethod==='private_key'">
-            <div class="field field-full"><span>Приватный ключ</span><div class="inline-field"><input x-model="serverForm.privateKeyPath" placeholder="~/.ssh/id_ed25519"><button type="button" class="button button-secondary" @click="selectPrivateKey()">Выбрать файл</button></div></div>
+            <div class="field field-full"><span>Приватный ключ</span><div class="inline-field"><input x-model="serverForm.privateKeyPath" placeholder="~/.ssh/id_ed25519"><button type="button" class="button button-secondary button-icon" @click="selectPrivateKey()" title="Выбрать файл ключа" aria-label="Выбрать файл ключа"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-file"></use></svg></button></div></div>
           </template>
           <template x-if="serverForm.authMethod==='private_key'">
             <label class="field field-full"><span>Passphrase <small>если ключ зашифрован</small></span><input type="password" x-model="serverForm.keyPassphrase" autocomplete="new-password"></label>
@@ -255,13 +256,15 @@
         </label>
         <div class="form-section-title"><span>02</span><div><strong>Что сохранить</strong><small>Отметьте найденные базы и компоненты. Каталоги добавляются через кнопку ниже.</small></div></div>
         <div class="repository-status discovery-panel" x-show="profileForm.serverId">
-          <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary" @click="discoverProfileItems()" :disabled="discoveryBusy">Обновить</button></div>
-          <span x-show="discoveryBusy">Сканирование сервера…</span>
+          <div class="repository-status-head"><strong>Данные на сервере</strong><button type="button" class="button button-secondary button-icon" @click="discoverProfileItems()" :disabled="discoveryBusy" title="Обновить список источников" aria-label="Обновить список источников"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-refresh"></use></svg></button></div>
+          <div class="discovery-body" :aria-busy="discoveryBusy">
+          <span class="discovery-state" x-show="discoveryBusy">Сканирование сервера…</span>
           <template x-for="item in discoveryItems" :key="item.type + ':' + (item.systemComponent || item.databaseEngine + ':' + item.databaseName)">
-            <label class="restore-confirm discovery-choice"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><span><strong x-text="item.name"></strong><small x-text="item.type === 'database' ? item.databaseEngine : item.sourcePath"></small></span></label>
+            <label class="restore-confirm discovery-choice"><input type="checkbox" :checked="hasDiscoveredItem(item)" @change="toggleDiscoveredItem(item)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use :href="'#ui-'+(sourceIcon(item))"></use></svg><span><strong x-text="item.name"></strong><small x-text="item.type === 'database' ? item.databaseEngine : item.sourcePath"></small></span></label>
           </template>
           <template x-for="warning in discoveryWarnings"><p class="form-error" x-text="warning"></p></template>
-          <span x-show="!discoveryBusy && !discoveryItems.length">Базы и компоненты не обнаружены. Проверьте доступ или выберите файлы.</span>
+          <span class="discovery-state" x-show="!discoveryBusy && !discoveryItems.length">Базы и компоненты не обнаружены. Проверьте доступ или выберите файлы.</span>
+          </div>
         </div>
         <div class="form-grid">
           <label class="field"><span>Название</span><input x-model.trim="profileForm.name" placeholder="Production full backup" required></label>
@@ -277,7 +280,7 @@
           <span>Папка хранения на этом компьютере</span>
           <div class="inline-field">
             <input x-model="profileForm.storagePath" placeholder="Выберите папку для резервных копий" readonly>
-            <button type="button" class="button button-secondary" @click="selectBackupDirectory()">Выбрать папку</button>
+            <button type="button" class="button button-secondary button-icon" @click="selectBackupDirectory()" title="Выбрать папку хранения" aria-label="Выбрать папку хранения"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-folder"></use></svg></button>
           </div>
         </label>
 
@@ -293,12 +296,12 @@
             <template x-for="(item, index) in (profileForm.items || [])" :key="item.id || index">
               <article class="backup-item">
                 <details>
-                <summary><strong x-text="item.name || 'Новый элемент'"></strong><small x-text="backupItemTypeLabel(item.type)"></small></summary>
+                <summary><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use :href="'#ui-'+(sourceIcon(item))"></use></svg><strong x-text="item.name || 'Новый элемент'"></strong><small x-text="backupItemTypeLabel(item.type)"></small></summary>
                 <div class="backup-item-editor">
                 <label class="field"><span>Название элемента</span><input x-model.trim="item.name" placeholder="Например, сайт или production"></label>
                 <template x-if="item.type === 'files'">
                   <div class="form-grid">
-                    <label class="field"><span>Исходная папка на сервере</span><div class="inline-field"><input x-model.trim="item.sourcePath" readonly required><button type="button" class="button button-secondary" @click="browseProfileFiles(index)">Выбрать</button></div></label>
+                    <label class="field"><span>Исходная папка на сервере</span><div class="inline-field"><input x-model.trim="item.sourcePath" readonly required><button type="button" class="button button-secondary button-icon" @click="browseProfileFiles(index)" title="Выбрать исходную папку" aria-label="Выбрать исходную папку"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-folder"></use></svg></button></div></label>
                     <label class="field"><span>Папка при восстановлении</span><input x-model.trim="item.restorePath" placeholder="/home/site/apps/site" required></label>
                   </div>
                 </template>
@@ -374,7 +377,7 @@
   <div class="overlay" x-show="browserOpen" x-transition.opacity @keydown.escape.window="browserOpen=false">
     <section class="modal modal-browser" @click.outside="browserOpen=false">
       <div class="modal-head"><div><div class="eyebrow">SFTP FILE BROWSER</div><h2 x-text="browseServer?.name || 'Удалённые каталоги'"></h2></div><button class="icon-button" @click="browserOpen=false">×</button></div>
-      <div class="browser-toolbar"><button class="button button-muted" @click="goParent()" :disabled="browsePath==='/'">Назад</button><code x-text="browsePath"></code><button class="button button-secondary" @click="loadRemoteDirectory(browsePath)" :disabled="browserBusy">Обновить</button></div>
+      <div class="browser-toolbar"><button class="button button-secondary button-icon" @click="goParent()" :disabled="browsePath==='/'" title="Вверх на один каталог" aria-label="Вверх на один каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-up"></use></svg></button><code x-text="browsePath"></code><button class="button button-secondary button-icon" @click="loadRemoteDirectory(browsePath)" :disabled="browserBusy" title="Обновить каталог" aria-label="Обновить каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-refresh"></use></svg></button></div>
       <div class="browser-list">
         <div class="browser-state" x-show="browserBusy">Чтение каталога…</div>
         <div class="browser-state" x-show="!browserBusy && remoteEntries.length===0">Каталог пуст или нет доступа.</div>
@@ -536,18 +539,18 @@
           <aside class="snapshot-sources">
             <h3>Источники</h3>
             <template x-for="item in snapshotBrowser.items" :key="item.snapshotId">
-              <button type="button" class="snapshot-source" :class="{ 'is-selected': snapshotBrowser.selected===item.snapshotId }" :aria-pressed="snapshotBrowser.selected===item.snapshotId" :disabled="snapshotBusy" @click="snapshotBrowser.selected=item.snapshotId; selectSnapshotItem()" x-text="reportName(item)"></button>
+              <button type="button" class="snapshot-source" :class="{ 'is-selected': snapshotBrowser.selected===item.snapshotId }" :aria-pressed="snapshotBrowser.selected===item.snapshotId" :disabled="snapshotBusy" @click="snapshotBrowser.selected=item.snapshotId; selectSnapshotItem()" :title="reportName(item)"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use :href="'#ui-'+(sourceIcon(item))"></use></svg><span x-text="reportName(item)"></span></button>
             </template>
           </aside>
           <div class="snapshot-main">
-          <div class="snapshot-toolbar"><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy">Корень</button><button class="button button-secondary" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'">Вверх</button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер копии</button></div>
+          <div class="snapshot-toolbar"><button class="button button-secondary button-icon" @click="snapshotBrowser.query=''; loadSnapshotEntries('/')" :disabled="snapshotBusy" title="Корневой каталог" aria-label="Корневой каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-home"></use></svg></button><button class="button button-secondary button-icon" @click="snapshotBrowser.query=''; loadSnapshotEntries(snapshotBrowser.directory.replace(/\/[^/]+$/, '') || '/')" :disabled="snapshotBusy || snapshotBrowser.directory==='/'" title="Вверх на один каталог" aria-label="Вверх на один каталог"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-up"></use></svg></button><code x-text="snapshotBrowser.directory"></code><button class="button button-secondary" @click="snapshotSize()" :disabled="snapshotBusy || !snapshotBrowser.selected">Размер копии</button></div>
           <p class="form-hint" x-show="snapshotBrowser.stats" x-text="'Логический размер: ' + formatBytes(snapshotBrowser.stats?.total_size || 0)"></p>
-          <form class="snapshot-toolbar" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label class="field"><span>Поиск в текущей папке и подпапках</span><input x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"></label><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.selected">Найти</button></form>
+          <form class="snapshot-search" @submit.prevent="loadSnapshotEntries(snapshotBrowser.directory)"><label for="snapshot-query">Поиск в текущей папке и подпапках</label><div class="inline-field"><input id="snapshot-query" class="control-input" x-model="snapshotBrowser.query" :disabled="snapshotBusy" placeholder="Имя или путь"><button type="submit" class="button button-secondary button-icon" title="Найти" aria-label="Найти" :disabled="snapshotBusy || !snapshotBrowser.selected"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-search"></use></svg></button></div></form>
           <div class="snapshot-file-grid">
           <div class="snapshot-file-list">
           <div class="snapshot-list">
             <template x-for="entry in snapshotBrowser.entries" :key="entry.path">
-              <div class="snapshot-entry"><button class="snapshot-entry-name" @click="openSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)"><span x-text="entry.type==='dir' ? 'Папка' : entry.type"></span><strong x-text="snapshotBrowser.query ? entry.path : entry.name"></strong><small x-text="entry.permissions + ' · UID ' + entry.uid + ' / GID ' + entry.gid + ' · ' + formatDateTime(entry.mtime)"></small></button><span class="muted" x-text="entry.type==='file' ? formatBytes(entry.size) : ''"></span><button class="button button-secondary" @click="exportSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)" x-text="entry.type==='dir' ? 'Сохранить TAR' : 'Сохранить'"></button></div>
+              <div class="snapshot-entry"><button class="snapshot-entry-name" @click="openSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)" :title="entry.path"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use :href="'#ui-'+(entry.type==='dir' ? 'folder' : 'file')"></use></svg><span class="snapshot-entry-copy"><strong x-text="snapshotBrowser.query ? entry.path : entry.name"></strong><small x-text="entry.permissions + ' · UID ' + entry.uid + ' / GID ' + entry.gid + ' · ' + formatDateTime(entry.mtime)"></small><small x-show="entry.type==='file'" x-text="formatBytes(entry.size)"></small></span></button><button class="button button-secondary button-icon" @click="exportSnapshotEntry(entry)" :disabled="snapshotBusy || !['dir','file'].includes(entry.type)" :title="entry.type==='dir' ? 'Сохранить каталог как TAR' : 'Сохранить файл'" :aria-label="entry.type==='dir' ? 'Сохранить каталог как TAR' : 'Сохранить файл'"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-download"></use></svg></button></div>
             </template>
             <p class="browser-state" x-show="!snapshotBusy && snapshotBrowser.entries.length===0">Нет записей</p>
           </div>
@@ -555,8 +558,8 @@
           <p class="form-hint" x-show="snapshotBrowser.exported" x-text="'Сохранено: ' + snapshotBrowser.exported"></p>
           </div>
           <div class="snapshot-preview-pane">
-          <p class="form-hint" x-show="!snapshotBrowser.preview">Выберите файл для просмотра содержимого.</p>
-          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><div class="snapshot-toolbar" x-show="!snapshotBrowser.preview.binary && !snapshotBrowser.preview.before"><button class="button button-secondary" :disabled="snapshotBusy || !(snapshotBrowser.preview.previousOffsets || []).length" @click="previewPage(snapshotBrowser.preview.previousOffsets.at(-1),true)">Назад</button><button class="button button-secondary" :disabled="snapshotBusy || !snapshotBrowser.preview.truncated" @click="previewPage(snapshotBrowser.preview.nextOffset)">Следующая страница</button><span x-text="'Смещение: ' + formatBytes(snapshotBrowser.preview.offset || 0)"></span><button class="button button-secondary" @click="snapshotBrowser.fullscreen=!snapshotBrowser.fullscreen">Развернуть / свернуть</button></div><p x-show="snapshotBrowser.preview.before && snapshotBrowser.preview.truncated">Сравнение первых 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
+          <div class="snapshot-preview-empty" x-show="!snapshotBrowser.preview"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-file"></use></svg><span>Выберите файл для просмотра</span></div>
+          <template x-if="snapshotBrowser.preview"><div class="repository-status"><strong x-text="snapshotBrowser.preview.path"></strong><p x-show="snapshotBrowser.preview.binary">Двоичный файл: доступно сохранение.</p><div class="snapshot-toolbar" x-show="!snapshotBrowser.preview.binary && !snapshotBrowser.preview.before"><button class="button button-secondary button-icon" :disabled="snapshotBusy || !(snapshotBrowser.preview.previousOffsets || []).length" @click="previewPage(snapshotBrowser.preview.previousOffsets.at(-1),true)" title="Предыдущая страница" aria-label="Предыдущая страница"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-left"></use></svg></button><button class="button button-secondary button-icon" :disabled="snapshotBusy || !snapshotBrowser.preview.truncated" @click="previewPage(snapshotBrowser.preview.nextOffset)" title="Следующая страница" aria-label="Следующая страница"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-right"></use></svg></button><span x-text="'Смещение: ' + formatBytes(snapshotBrowser.preview.offset || 0)"></span><button class="button button-secondary button-icon" @click="snapshotBrowser.fullscreen=!snapshotBrowser.fullscreen" title="Развернуть или свернуть просмотр" aria-label="Развернуть или свернуть просмотр"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ui-maximize"></use></svg></button></div><p x-show="snapshotBrowser.preview.before && snapshotBrowser.preview.truncated">Сравнение первых 256 КиБ.</p><div class="snapshot-preview-grid"><div x-show="snapshotBrowser.preview.before"><small>Исходная версия</small><pre x-text="snapshotBrowser.preview.before?.binary ? 'Двоичный файл' : snapshotBrowser.preview.before?.text"></pre></div><div x-show="!snapshotBrowser.preview.binary"><small>Выбранная версия</small><pre x-text="snapshotBrowser.preview.text"></pre></div></div></div></template>
           </div></div>
           <details class="repository-status snapshot-compare"><summary>Сравнение с другим запуском</summary><label class="field"><span>Исходная копия</span><select x-model="snapshotBrowser.compareRun" x-select-ui="snapshotBrowser.compareRun" :disabled="snapshotBusy"><option value="">Выберите запуск</option><template x-for="run in historySnapshots.filter(r => r.id !== snapshotBrowser.run.id)" :key="run.id"><option :value="run.id" x-text="formatDateTime(run.time)"></option></template></select></label><button class="button button-secondary" @click="compareSnapshotRun()" :disabled="snapshotBusy || !snapshotBrowser.compareRun">Сравнить</button>
             <template x-if="snapshotBrowser.diff"><div><p x-text="'Добавлено: ' + snapshotBrowser.diff.added + ' · Изменено: ' + snapshotBrowser.diff.modified + ' · Удалено: ' + snapshotBrowser.diff.removed"></p><div class="snapshot-list"><template x-for="change in snapshotBrowser.diff.changes" :key="change.path + change.modifier"><div class="snapshot-entry"><span class="tag" x-text="change.modifier"></span><span class="snapshot-change-path" x-text="change.path"></span><button class="button button-secondary" @click="compareSnapshotFile(change)" :disabled="snapshotBusy || change.modifier==='+' || change.modifier==='-'">Текст</button></div></template></div><p x-show="snapshotBrowser.diff.more">Показаны первые 2000 изменений.</p></div></template>
@@ -565,7 +568,6 @@
         </div>
       </template>
       <p class="browser-state" x-show="snapshotBusy">Чтение локального репозитория…</p><p class="form-error" x-show="snapshotError" x-text="snapshotError"></p>
-      <div class="modal-actions"><button class="button button-muted" @click="snapshotBrowser=null" :disabled="snapshotBusy">Закрыть</button></div>
     </section>
   </div>
 

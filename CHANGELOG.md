@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2
+
+- Fix collapsed discovery lists in the backup plan editor; keep refresh controls above the scrollable choices.
+- Standardize input, select and action button heights and align search, path and file-picker toolbars.
+- Use labeled SVG icon actions, compact plan rows and source-type icons in the backup browser.
+- Keep full database dumps, file incrementality and all existing backup/restore behavior unchanged.
+
 ## 0.6.1
 
 - Fix light-theme hover, focus, read-only and disabled controls, checkbox and switch contrast, and the plan editor footer.

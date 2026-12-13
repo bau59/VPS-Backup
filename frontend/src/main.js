@@ -1093,6 +1093,18 @@ Alpine.data("app", () => ({
     if (profile) await this.openBackupHistory(profile, true);
     else { this.historyProfileId = ""; this.historySnapshots = []; this.historyRepositoryStatus = null; }
   },
+  sourceIcon(item) {
+    const kind = item.kind || "";
+    if (item.type === "database" || kind === "database" || kind === "database-globals" || kind === "system-open-go-panel-database") return "database";
+    if (item.type === "files" || kind === "files") return "folder";
+    const component = item.systemComponent || kind.replace(/^system-/, "").replace(/-/g, "_");
+    const icons = {
+      open_go_panel: "server", applications: "folder", server_files: "folder",
+      caddy: "globe", nginx: "globe", users: "users", system: "settings",
+      systemd: "layers", cron: "clock", docker: "box", ssh: "key", firewall: "shield"
+    };
+    return icons[component] || "settings";
+  },
   reportName(item) {
     if (item.kind === "system-open-go-panel") return "Open Go Panel — конфигурация";
     if (item.kind === "system-open-go-panel-database") return "Open Go Panel — SQLite";
