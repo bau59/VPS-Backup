@@ -1383,7 +1383,7 @@ Alpine.data("app", () => ({
   },
 
   requestDelete(type, item) {
-    this.deleteConfirmation = { type, id: item.id, name: item.name };
+    this.deleteConfirmation = { type, id: item.id, name: item.name, storagePath: item.storagePath || "", deleteBackups: false };
     this.deleteError = "";
   },
 
@@ -1400,16 +1400,18 @@ Alpine.data("app", () => ({
     this.deleteBusy = true;
     this.deleteError = "";
     try {
+      let warnings = [];
       if (pending.type === "server") {
         await AppService.DeleteServer(pending.id);
       } else if (pending.type === "profile") {
-        await AppService.DeleteProfile(pending.id);
+        warnings = await AppService.DeleteProfile(pending.id, pending.storagePath, pending.deleteBackups);
       } else {
         throw new Error("Неизвестный тип записи для удаления.");
       }
 
       this.deleteConfirmation = null;
       await this.refresh();
+      if (warnings?.length) this.error = [this.error, ...warnings].filter(Boolean).join(" • ");
     } catch (error) {
       this.deleteError = this.errorMessage(error);
     } finally {

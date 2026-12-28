@@ -126,6 +126,19 @@ func (s *AppService) GetProfileRepositoryStatus(profileID string) (model.Profile
 }
 
 func (s *AppService) InitializeProfileRepository(profileID, password string) (model.ProfileRepositoryStatus, error) {
+	if !backupRunMu.TryLock() {
+		return model.ProfileRepositoryStatus{}, fmt.Errorf("another backup or restore operation is already running")
+	}
+	defer backupRunMu.Unlock()
+	unlock, err := s.store.AcquireOperationLock()
+	if err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+	defer unlock()
+	if err := s.store.Reload(); err != nil {
+		return model.ProfileRepositoryStatus{}, err
+	}
+
 	profile, err := s.findProfile(profileID)
 	if err != nil {
 		return model.ProfileRepositoryStatus{}, err

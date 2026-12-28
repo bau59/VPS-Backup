@@ -712,6 +712,18 @@ func (s *AppService) ListRemoteDirectory(serverID, remotePath string) ([]model.R
 }
 
 func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
+	if !backupRunMu.TryLock() {
+		return model.Profile{}, fmt.Errorf("another backup or restore operation is already running")
+	}
+	defer backupRunMu.Unlock()
+	unlock, err := s.store.AcquireOperationLock()
+	if err != nil {
+		return model.Profile{}, err
+	}
+	defer unlock()
+	if err := s.store.Reload(); err != nil {
+		return model.Profile{}, err
+	}
 	input.ServerID = strings.TrimSpace(input.ServerID)
 	if input.Retention.Enabled {
 		if _, err := retentionArgs(input.Retention); err != nil { return model.Profile{}, fmt.Errorf("invalid retention policy: %w", err) }
@@ -871,19 +883,6 @@ func (s *AppService) SaveProfile(input model.Profile) (model.Profile, error) {
 		return model.Profile{}, err
 	}
 	return input, nil
-}
-
-func (s *AppService) DeleteProfile(id string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("profile ID is required")
-	}
-	if err := s.store.DeleteProfile(id); err != nil {
-		return err
-	}
-	if err := s.vault.Delete(id, resticPasswordSecret); err != nil {
-		return fmt.Errorf("profile was deleted, but its saved Restic password could not be removed: %w", err)
-	}
-	return nil
 }
 
 func sameStoragePath(left, right string) bool {

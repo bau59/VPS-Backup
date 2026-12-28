@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3
+
+- Keep local backups by default when deleting a profile; offer explicit irreversible deletion of an exclusively owned Restic repository.
+- Validate storage paths, repository layout, snapshot ownership and Restic locks before removing backup data; preserve the selected directory.
+- Serialize profile changes and repository initialization with backup, restore and maintenance operations.
+- Remove only the deleted profile’s VPS Restic cache and report cleanup or keyring errors.
+- Warn users to retain the repository password when keeping backups.
+
 ## 0.6.2
 
 - Fix collapsed discovery lists in the backup plan editor; keep refresh controls above the scrollable choices.

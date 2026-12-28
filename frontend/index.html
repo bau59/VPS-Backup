@@ -34,7 +34,7 @@
     </button>
     <div class="sidebar-bottom">
       <div class="sidebar-health"><span class="status-dot"></span><span>Приложение готово</span></div>
-      <small>VPS Backup <span x-text="appInfo.version || '0.6.2'"></span></small>
+      <small>VPS Backup <span x-text="appInfo.version || '0.6.3'"></span></small>
     </div>
   </aside>
 
@@ -740,11 +740,19 @@
         <div><div class="eyebrow">CONFIRM DELETE</div><h2 id="delete-dialog-title">Удалить запись?</h2></div>
         <button class="icon-button" title="Закрыть" @click="cancelDelete()" :disabled="deleteBusy" aria-label="Закрыть">×</button>
       </div>
-      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'План «' + deleteConfirmation.name + '» и пароль хранилища будут удалены из локальной конфигурации и системного хранилища. Данные резервных копий в выбранной папке останутся на диске.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <p class="form-hint" x-text="deleteConfirmation?.type === 'profile' ? 'План «' + deleteConfirmation.name + '» и сохранённый пароль Restic будут удалены. Кэш этого плана на VPS будет очищен при доступном подключении.' : 'Подключение «' + deleteConfirmation?.name + '» и сохранённые учётные данные будут удалены.'"></p>
+      <template x-if="deleteConfirmation?.type === 'profile'">
+        <div>
+          <p class="form-hint">Папка хранилища: <strong x-text="deleteConfirmation.storagePath"></strong></p>
+          <label class="form-hint"><input type="checkbox" x-model="deleteConfirmation.deleteBackups" :disabled="deleteBusy"> Удалить также все резервные копии этого профиля с диска</label>
+          <p class="form-hint" x-show="!deleteConfirmation.deleteBackups">Копии останутся на диске. Сохраните пароль Restic отдельно: без него восстановить данные невозможно.</p>
+          <p class="form-error" x-show="deleteConfirmation.deleteBackups">Необратимое удаление всех снимков. Закройте другие программы, работающие с этим хранилищем. Исходные данные VPS не удаляются.</p>
+        </div>
+      </template>
       <p class="form-error" x-show="deleteError" x-text="deleteError"></p>
       <div class="modal-actions">
         <button type="button" class="button button-muted" @click="cancelDelete()" :disabled="deleteBusy">Отмена</button>
-        <button type="button" class="button button-warning" @click="confirmDelete()" :disabled="deleteBusy" x-text="deleteBusy ? 'Удаление…' : 'Удалить'"></button>
+        <button type="button" class="button button-warning" @click="confirmDelete()" :disabled="deleteBusy" x-text="deleteBusy ? 'Удаление…' : (deleteConfirmation?.deleteBackups ? 'Удалить план и копии' : 'Удалить')"></button>
       </div>
     </section>
   </div>
