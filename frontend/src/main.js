@@ -316,6 +316,7 @@ Alpine.data("app", () => ({
   maintenanceModalOpen: false,
   maintenanceProfile: null,
   maintenanceBusy: false,
+  unlockConfirmed: false,
   maintenanceError: "",
   preflightReport: null,
   repositoryStats: null,
@@ -434,6 +435,7 @@ Alpine.data("app", () => ({
 
   async openMaintenance(profile) {
     this.maintenanceProfile = profile;
+    this.unlockConfirmed = false;
     this.maintenanceModalOpen = true;
     this.maintenanceBusy = true;
     this.maintenanceError = "";
@@ -475,6 +477,20 @@ Alpine.data("app", () => ({
     try {
       this.retentionPreview = await AppService.ApplyProfileRetention(this.maintenanceProfile.id);
       this.retentionConfirmed = false;
+      await this.refreshRepositoryStats();
+      await this.loadOperations();
+    } catch (error) { this.maintenanceError = this.errorMessage(error); }
+    finally { this.maintenanceBusy = false; }
+  },
+
+  async unlockRepository() {
+    if (!this.maintenanceProfile || this.maintenanceBusy || !this.unlockConfirmed) return;
+    this.maintenanceBusy = true;
+    this.maintenanceError = "";
+    this.unlockConfirmed = false;
+    try {
+      await AppService.UnlockProfileRepository(this.maintenanceProfile.id);
+      this.maintenanceError = "Команда unlock завершена. Повторите проверку целостности.";
       await this.refreshRepositoryStats();
       await this.loadOperations();
     } catch (error) { this.maintenanceError = this.errorMessage(error); }

@@ -149,6 +149,31 @@ func TestResticInitAndStreamBackup(t *testing.T) {
 	}
 }
 
+func TestUnlockStalePreservesSnapshots(t *testing.T) {
+	client := newIntegrationClient(t)
+	ctx := context.Background()
+	if err := client.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := client.BackupStream(ctx, "test.txt", "test", nil, func(w io.Writer) error {
+		_, err := io.WriteString(w, "test data")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.UnlockStale(ctx); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := client.Snapshots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshots) != 1 || snapshots[0].ID != snapshot.ID {
+		t.Fatalf("unexpected snapshots after unlock: %#v", snapshots)
+	}
+}
+
 func TestResticDoesNotCreateSnapshotWhenSourceStreamFails(t *testing.T) {
 	client := newIntegrationClient(t)
 	if err := client.Init(context.Background()); err != nil {

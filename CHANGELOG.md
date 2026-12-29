@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4
+
+- Add confirmed Restic stale-lock cleanup to repository maintenance, using standard unlock without --remove-all.
+- Serialize unlock with backup, restore and maintenance operations; record the result in operation history.
+- Test that unlock preserves existing snapshots.
+
 ## 0.6.3
 
 - Keep local backups by default when deleting a profile; offer explicit irreversible deletion of an exclusively owned Restic repository.

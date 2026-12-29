@@ -34,7 +34,7 @@
     </button>
     <div class="sidebar-bottom">
       <div class="sidebar-health"><span class="status-dot"></span><span>Приложение готово</span></div>
-      <small>VPS Backup <span x-text="appInfo.version || '0.6.3'"></span></small>
+      <small>VPS Backup <span x-text="appInfo.version || '0.6.4'"></span></small>
     </div>
   </aside>
 
@@ -698,7 +698,7 @@
   <!-- Profile maintenance -->
   <div class="overlay" x-show="maintenanceModalOpen" x-transition.opacity>
     <section class="modal modal-wide" role="dialog" aria-modal="true">
-      <div class="modal-head"><div><div class="eyebrow">PROFILE HEALTH</div><h2 x-text="'Проверка: ' + (maintenanceProfile?.name || '')"></h2></div><button class="icon-button" title="Закрыть" aria-label="Закрыть" @click="maintenanceModalOpen=false">×</button></div>
+      <div class="modal-head"><div><div class="eyebrow">PROFILE HEALTH</div><h2 x-text="'Проверка: ' + (maintenanceProfile?.name || '')"></h2></div><button class="icon-button" title="Закрыть" aria-label="Закрыть" :disabled="maintenanceBusy" @click="maintenanceModalOpen=false">×</button></div>
       <div class="repository-status" x-show="repositoryStats">
         <div class="repository-status-head"><strong>Хранилище Restic</strong><span class="tag" x-text="repositoryStats?.snapshotCount + ' снимков'"></span></div>
         <p x-text="'Размер данных: ' + formatBytes(repositoryStats?.totalSizeBytes || 0)"></p>
@@ -717,6 +717,9 @@
         <div class="repository-status-head"><strong>Проверка целостности</strong></div>
         <label class="field"><span>Объём чтения данных</span><select x-model="integritySubset" x-select-ui="integritySubset"><option value="structure">Только структура</option><option value="5%">5% — быстрая</option><option value="10%">10%</option><option value="100%">100% — полная</option><option value="all">Все данные</option></select></label>
         <button class="button button-secondary" @click="checkIntegrity()" :disabled="maintenanceBusy">Запустить restic check</button>
+        <p>Если Restic сообщает о зависшей блокировке, можно снять только устаревшие блокировки. Снимки не удаляются.</p>
+        <label class="restore-confirm"><input type="checkbox" x-model="unlockConfirmed" :disabled="maintenanceBusy"><span>Подтверждаю, что другие приложения не работают с этим хранилищем.</span></label>
+        <button class="button button-secondary" @click="unlockRepository()" :disabled="maintenanceBusy || !unlockConfirmed">Снять устаревшие блокировки</button>
       </div>
       <div class="repository-status">
         <div class="repository-status-head"><strong>Политика хранения</strong><button class="button button-secondary" @click="previewRetention()" :disabled="maintenanceBusy">Предпросмотр удаления</button></div>
@@ -729,7 +732,7 @@
         <button class="button button-warning" @click="applyRetention()" :disabled="maintenanceBusy || !retentionConfirmed">Применить политику и удалить старые снимки</button>
       </div>
       <p class="form-error" x-show="maintenanceError" x-text="maintenanceError"></p>
-      <div class="modal-actions"><button class="button button-muted" @click="maintenanceModalOpen=false">Закрыть</button></div>
+      <div class="modal-actions"><button class="button button-muted" :disabled="maintenanceBusy" @click="maintenanceModalOpen=false">Закрыть</button></div>
     </section>
   </div>
 

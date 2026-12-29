@@ -260,6 +260,35 @@ func (s *AppService) ApplyProfileRetention(profileID string) (model.RetentionPre
 	return preview,nil
 }
 
+func (s *AppService) UnlockProfileRepository(profileID string) error {
+	started := time.Now().UTC()
+	if !backupRunMu.TryLock() {
+		return fmt.Errorf("another backup or restore operation is already running")
+	}
+	defer backupRunMu.Unlock()
+	unlockOperation, err := s.store.AcquireOperationLock()
+	if err != nil {
+		return err
+	}
+	defer unlockOperation()
+	if err := s.store.Reload(); err != nil {
+		return err
+	}
+	client, profile, err := s.repositoryClient(profileID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	err = client.UnlockStale(ctx)
+	status, message := "success", "Команда снятия устаревших блокировок завершена."
+	if err != nil {
+		status, message = "error", err.Error()
+	}
+	s.recordOperation("repository_unlock", profile, "", status, message, started, 0)
+	return err
+}
+
 func (s *AppService) CheckProfileRepository(profileID, readDataSubset string) error {
 	started := time.Now().UTC()
 	if !backupRunMu.TryLock() { return fmt.Errorf("another backup or restore operation is already running") }

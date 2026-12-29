@@ -126,6 +126,12 @@ func (c *Client) Snapshots(ctx context.Context) ([]Snapshot, error) {
 	return snapshots, nil
 }
 
+// UnlockStale removes only locks Restic considers stale.
+func (c *Client) UnlockStale(ctx context.Context) error {
+	_, err := c.run(ctx, "unlock")
+	return err
+}
+
 func (c *Client) Check(ctx context.Context) error {
 	_, err := c.run(ctx, "check")
 	return err
