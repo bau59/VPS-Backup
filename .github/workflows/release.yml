@@ -40,13 +40,6 @@ jobs:
             binary: bin/vps-backup
             restic_os: darwin
             restic_arch: amd64
-          - label: macOS Apple Silicon
-            runner: macos-15
-            artifact: vps-backup-macos-arm64
-            arch: arm64
-            binary: bin/vps-backup
-            restic_os: darwin
-            restic_arch: arm64
 
     runs-on: ${{ matrix.runner }}
     steps:
@@ -187,3 +180,122 @@ jobs:
           if [[ "${GITHUB_REF_TYPE}" == "branch" ]]; then
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${GITHUB_REF_NAME}"
           fi
+
+  apple-silicon:
+    name: Build and publish macOS Apple Silicon
+    needs: publish
+    strategy:
+      matrix:
+        include:
+          - label: macOS Apple Silicon
+            runner: macos-15
+            artifact: vps-backup-macos-arm64
+            arch: arm64
+            binary: bin/vps-backup
+            restic_os: darwin
+            restic_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download and verify bundled Restic
+        run: python scripts/fetch-restic.py --os ${{ matrix.restic_os }} --arch ${{ matrix.restic_arch }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+
+      - name: Resolve application version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(go run ./scripts/version)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          EXPECTED="${GITHUB_REF_NAME#release/}"
+          if [[ "$EXPECTED" != "v$VERSION" ]]; then
+            echo "Release ref $EXPECTED does not match app version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate application icon source
+        run: go run ./scripts/generate-icon.go
+
+      - name: Resolve Go dependencies
+        run: go mod tidy
+
+      - name: Test
+        run: go test ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Install Wails CLI
+        shell: bash
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+
+      - name: Build
+        shell: bash
+        run: wails3 build
+
+      - name: Verify executable version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          APP_BINARY: ${{ matrix.binary }}
+        run: python scripts/verify-version.py
+
+      - name: Stage native executable
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
+
+      - name: Package macOS app and installers
+        if: runner.os == 'macOS'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/package-macos.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Append Apple Silicon release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          RELEASE_TAG="${GITHUB_REF_NAME#release/}"
+          gh release download "$RELEASE_TAG" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          cd dist
+          for asset in *; do
+            awk -v file="$asset" '$2 != file' "$RUNNER_TEMP/SHA256SUMS" > "$RUNNER_TEMP/checksums.tmp"
+            mv "$RUNNER_TEMP/checksums.tmp" "$RUNNER_TEMP/SHA256SUMS"
+          done
+          shasum -a 256 * >> "$RUNNER_TEMP/SHA256SUMS"
+          gh release upload "$RELEASE_TAG" * "$RUNNER_TEMP/SHA256SUMS" --clobber
